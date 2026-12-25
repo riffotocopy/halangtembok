@@ -32,6 +32,7 @@ p{margin:0;font-size:13px;line-height:1.5}
 input[type=file]{max-width:100%;font:inherit;font-size:13px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
 </head><body>
 <main>
 <h1>Balapan Tembok</h1>
@@ -70,7 +71,7 @@ input[type=file]{max-width:100%;font:inherit;font-size:13px}
 
 <script>
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=k=>Math.random()*k|0;
-let TURN=20000,QWAIT=40000,DCWAIT=60000,BOTMIN=600;
+let TURN=20000,QWAIT=40000,DCWAIT=60000,BOTMIN=600,P2PT=10000,LIVE=25000,RACK=9000;
 const CFG={walls:{2:12,3:10,4:9,5:8,6:7},size:{2:[9,13],3:[9,9],4:[11,11],5:[13,13],6:[13,13]}};
 const NAMES=['Oranye','Hijau','Biru','Pink','Ungu','Kuning'];
 const S=60,P=12,TOP=30,cv=$('cv'),g=cv.getContext('2d');
@@ -188,7 +189,9 @@ const i=c.seat,s=seats[i];if(i===undefined||!s||s.conn!==c)return;
 if(m.t==='act'&&phase==='play')apply(i,m.a,false);else if(m.t==='rm')voteRematch(i);else if(m.t==='bye')dropSeat(i)}
 function hostClose(c){const i=c.seat;if(i===undefined||!seats[i]||seats[i].conn!==c)return;
 if(phase==='lobby')dropSeat(i);else{seats[i].connected=false;seats[i].dcAt=Date.now();if(phase==='play'&&st)pushState(false)}}
-function hostSetup(p){net={p,hostId:p.id};p.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c))});p.on('disconnected',()=>{setTimeout(recon,1500)});p.on('error',()=>{})}
+function hostSetup(p,id){net={p,m:null,hostId:id||(p&&p.id)};const on=q=>q.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c))});
+if(p){on(p);p.on('disconnected',()=>{setTimeout(recon,1500)});p.on('error',()=>{})}
+if(window.mqtt&&net.hostId){const m=new MPeer(net.hostId);net.m=m;on(m);m.on('error',()=>{})}}
 const lobbyObj=()=>({t:'lobby',humans:seats.length,n:target,left:HS.queue?Math.max(0,Math.ceil((HS.qEnd-Date.now())/1000)):-1,code:HS.queue?'':HS.code});
 function lobbyPush(){const m=lobbyObj();seats.forEach(s=>{if(s.kind==='remote')send(s,m)});renderLobby(m)}
 function renderLobby(m){$('lobtitle').textContent=m.code?m.code:'Mencari lawan…';
@@ -252,17 +255,54 @@ if(ghost&&ghost.h===w.h&&ghost.x===w.x&&ghost.y===w.y){act({k:'w',h:w.h,x:w.x,y:
 ghost=legal(w)?w:null;draw();if(!ghost)say('Tembok tidak bisa dipasang di situ.')};
 $('mMove').onclick=()=>setMode('move');$('mWall').onclick=()=>setMode('wall');
 
+/* ---------- relay cadangan (MQTT publik) ---------- */
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},
+{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]};
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'],RT='balapantembok-v1/';
+class MDC{constructor(p,remote,cid){this.p=p;this.remote=remote;this.cid=cid;this.h={};this.open=false;this.s=0;this.next=1;this.buf={};this.last=Date.now();this.dead=false}
+on(e,f){(this.h[e]=this.h[e]||[]).push(f)}emit(e,a){(this.h[e]||[]).slice().forEach(f=>{try{f(a)}catch(x){console.error(x)}})}
+send(d){if(!this.dead)this.p._pub(this.remote,{c:this.cid,t:'d',s:++this.s,d})}
+_open(){if(this.open||this.dead)return;this.open=true;this.last=Date.now();this.pt=setInterval(()=>{if(this.dead)return;this.p._pub(this.remote,{c:this.cid,t:'p'});if(Date.now()-this.last>LIVE)this._end()},5000);this.emit('open')}
+_rx(m){this.last=Date.now();if(m.t==='d'&&Number.isInteger(m.s)){this.buf[m.s]=m.d;this._flush()}else if(m.t==='x')this._end()}
+_flush(){while(this.buf[this.next]!==undefined){const d=this.buf[this.next];delete this.buf[this.next++];this.emit('data',d)}
+if(!this._fl&&Object.keys(this.buf).length)this._fl=setTimeout(()=>{this._fl=0;const ks=Object.keys(this.buf).map(Number);if(ks.length){this.next=Math.min(...ks);this._flush()}},1500)}
+close(){if(this.dead)return;this.p._pub(this.remote,{c:this.cid,t:'x'});this._end()}
+_end(){if(this.dead)return;this.dead=true;clearInterval(this.pt);clearTimeout(this._fl);delete this.p.conns[this.cid];this.emit('close')}}
+class MPeer{constructor(id){this.h={};this.conns={};this.seen=[];this.seenSet=new Set();this.links=[];this.destroyed=false;this.disconnected=false;this.opened=false;this.n=0;
+this.id=id||('m'+Math.random().toString(36).slice(2,10));
+if(!window.mqtt){setTimeout(()=>this.emit('error',{type:'nopeerjs'}));return}
+RELAYS.forEach(u=>this._link(u));this.et=setTimeout(()=>{if(!this.opened&&!this.destroyed)this.emit('error',{type:'network'})},9000)}
+on(e,f){(this.h[e]=this.h[e]||[]).push(f)}emit(e,a){(this.h[e]||[]).slice().forEach(f=>{try{f(a)}catch(x){console.error(x)}})}
+_link(url){const lk={up:false};try{lk.cl=mqtt.connect(url,{clientId:'bt'+Math.random().toString(36).slice(2,12),keepalive:20,reconnectPeriod:3000,connectTimeout:8000,clean:true})}catch(e){return}
+lk.cl.on('connect',()=>{lk.up=true;lk.cl.subscribe(RT+'I/'+this.id,{qos:0});if(!this.opened){this.opened=true;clearTimeout(this.et);this.emit('open',this.id)}});
+lk.cl.on('close',()=>{lk.up=false});lk.cl.on('error',()=>{});lk.cl.on('message',(t,p)=>{try{this._rx(JSON.parse(p.toString()))}catch(e){}});this.links.push(lk)}
+_pub(to,o){o.f=this.id;o.m=this.id+'.'+(++this.n);const s=JSON.stringify(o);this.links.forEach(lk=>{if(lk.up)try{lk.cl.publish(RT+'I/'+to,s,{qos:0})}catch(e){}})}
+_ack(m){this._pub(m.f,{c:m.c,t:'ack'})}
+_rx(m){if(!m||typeof m!=='object'||this.destroyed||typeof m.c!=='string')return;
+if(typeof m.m==='string'){if(this.seenSet.has(m.m))return;this.seenSet.add(m.m);this.seen.push(m.m);if(this.seen.length>600)this.seenSet.delete(this.seen.shift())}
+const c=this.conns[m.c];
+if(m.t==='conn'){if(c){this._ack(m);return}const d=new MDC(this,String(m.f),m.c);this.conns[m.c]=d;this.emit('connection',d);this._ack(m);d._open()}
+else if(m.t==='ack'){if(c&&!c.open)c._open()}else if(c)c._rx(m)}
+connect(to){const cid=Math.random().toString(36).slice(2,10),c=new MDC(this,to,cid),t0=Date.now();this.conns[cid]=c;
+const tick=()=>{if(c.open||c.dead||this.destroyed)return;if(Date.now()-t0>RACK){c._end();this.emit('error',{type:'peer-unavailable'});return}this._pub(to,{c:cid,t:'conn'});setTimeout(tick,1500)};
+setTimeout(tick,50);return c}
+destroy(){this.destroyed=true;clearTimeout(this.et);Object.values(this.conns).forEach(c=>{try{c.close()}catch(e){}});setTimeout(()=>this.links.forEach(lk=>{try{lk.cl.end(false)}catch(e){}}),400)}
+reconnect(){}}
+
 /* ---------- jaringan ---------- */
-function mkPeer(id){return new Promise(res=>{if(!window.Peer)return res({err:'nopeerjs'});let ok=false;const p=id?new Peer(id):new Peer();
+function mkPeer(id,relay){return new Promise(res=>{if(relay?!window.mqtt:!window.Peer)return res({err:'nopeerjs'});let ok=false;const p=relay?new MPeer(id):(id?new Peer(id,{config:ICE}):new Peer(undefined,{config:ICE}));
 const tm=setTimeout(()=>{if(!ok){ok=true;try{p.destroy()}catch(e){}res({err:'timeout'})}},10000);
 p.on('open',()=>{if(ok)return;ok=true;clearTimeout(tm);res({p})});p.on('error',e=>{if(!ok){ok=true;clearTimeout(tm);try{p.destroy()}catch(x){}res({err:e.type})}})})}
-async function tryJoin(hostId){const r=await mkPeer();if(!r.p)return{r:'err',e:r.err};const p=r.p;
-return new Promise(res=>{let done=false;const fin=(x,c,m,e)=>{if(done)return;done=true;clearTimeout(tm);if(x!=='ok')try{p.destroy()}catch(z){}res({r:x,p,c,m,e})};
-const tm=setTimeout(()=>fin('slow'),20000);p.on('error',e=>fin(e.type==='peer-unavailable'?'none':'err',null,null,e.type));
+async function tryJoinAny(id,deep){const x=await tryJoin(id,false);if(x.r==='ok'||x.r==='full'||!window.mqtt)return x;
+if(!(x.r==='slow'||x.r==='err'||deep))return x;const y=await tryJoin(id,true);if(y.r==='ok'||y.r==='full')return y;return x.r==='slow'?x:y}
+async function tryJoin(hostId,relay){const r=await mkPeer(undefined,relay);if(!r.p)return{r:'err',e:r.err};const p=r.p;
+return new Promise(res=>{let done=false;const fin=(x,c,m,e)=>{if(done)return;done=true;clearTimeout(tm);if(x!=='ok')try{p.destroy()}catch(z){}res({r:x,p,c,m,e,via:relay?'relay':'langsung'})};
+const tm=setTimeout(()=>fin('slow'),relay?20000:(window.mqtt?P2PT:20000));p.on('error',e=>fin(e.type==='peer-unavailable'?'none':'err',null,null,e.type));
 const c=p.connect(hostId,{reliable:true,serialization:'json'});
 c.on('open',()=>c.send({t:'join',token,pts}));c.on('data',m=>{if(m&&m.t==='hi')fin('ok',c,m);else if(m&&m.t==='full')fin('full')});c.on('close',()=>fin('none'))})}
-function attach(x,hostId){const old=net;role='client';net={p:x.p,c:x.c,hostId,over:false};mySeat=x.m.seat;target=x.m.n;if(old&&old.p&&old.p!==x.p)try{old.p.destroy()}catch(e){}
-x.c.on('data',clientMsg);x.c.on('close',()=>clientLost(x.c));x.p.on('disconnected',()=>{try{x.p.reconnect()}catch(e){}});
+function attach(x,hostId){const old=net;role='client';net={p:x.p,c:x.c,hostId,over:false,via:x.via};mySeat=x.m.seat;target=x.m.n;if(old&&old.p&&old.p!==x.p)try{old.p.destroy()}catch(e){}
+x.c.on('data',clientMsg);x.c.on('close',()=>clientLost(x.c));x.p.on('disconnected',()=>{try{x.p.reconnect()}catch(e){}});say(x.via==='relay'?'Tersambung lewat relay (jaringan memblokir sambungan langsung).':'');
 if(phase!=='play'){phase='lobby';show('lobby');qCancel=false}}
 function clientMsg(m){if(!m||typeof m!=='object')return;
 if(m.t==='hi'){mySeat=m.seat;target=m.n}
@@ -273,47 +313,47 @@ function validSt(x){const ok=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;return !!x
 &&[x.pos,x.alive,x.left].every(a=>Array.isArray(a)&&a.length===x.n)&&x.pos.every(p=>p&&ok(p.c,0,x.W-1)&&ok(p.r,0,x.H-1))&&x.left.every(v=>ok(v,0,30))
 &&Array.isArray(x.w)&&x.w.length<=150&&x.w.every(w=>w&&typeof w.h==='boolean'&&ok(w.x,0,x.W)&&ok(w.y,0,x.H)&&ok(w.o,0,x.n-1))&&Array.isArray(x.rm)}
 async function clientLost(c){if(!net||net.c!==c||net.over||role!=='client'||phase==='menu')return;const t0=Date.now(),hostId=net.hostId;say('Terputus. Mencoba tersambung kembali…');
-while(role==='client'&&phase!=='menu'&&net&&net.c===c&&Date.now()-t0<DCWAIT){const x=await tryJoin(hostId);
+while(role==='client'&&phase!=='menu'&&net&&net.c===c&&Date.now()-t0<DCWAIT){const x=await tryJoinAny(hostId,true);
  if(role!=='client'||phase==='menu'||!net||net.c!==c){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,hostId);say('Tersambung kembali.');return}if(x.r==='full')break;await sleep(2500)}
 if(role==='client'&&phase!=='menu'&&net&&net.c===c){net.over=true;say('Tidak bisa tersambung kembali. Kamu dianggap menyerah.');if(!st||st.win===null){pts=Math.max(100,pts-15);savePts()}updateUI()}}
 const randCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:6},()=>A[rnd(32)]).join('')};
 async function createRoom(count){target=count;role='host';hot=false;qCancel=false;say('Menyiapkan room…');const code=randCode(),r=await mkPeer('bt-ldr-r-'+code.toLowerCase());
-if(!r.p)return say(r.err==='nopeerjs'?'Pustaka online gagal dimuat. Cek internet lalu muat ulang.':'Gagal membuat room ('+r.err+'). Coba lagi.');
-hostSetup(r.p);seats=[localSeat()];HS.code=code;HS.queue=false;phase='lobby';show('lobby');lobbyPush()}
+if(!r.p&&(r.err==='unavailable-id'||!window.mqtt))return say(r.err==='nopeerjs'?'Pustaka online gagal dimuat. Cek internet lalu muat ulang.':'Gagal membuat room ('+r.err+'). Coba lagi.');
+hostSetup(r.p||null,'bt-ldr-r-'+code.toLowerCase());seats=[localSeat()];HS.code=code;HS.queue=false;phase='lobby';show('lobby');lobbyPush()}
 let joinSeq=0;
 async function joinRoom(code){if(joining){joinSeq++;joining=false;$('bJoin').textContent='Gabung';say('Pencarian dibatalkan.');return}
 code=code.trim().toLowerCase();if(!/^[a-z0-9]{6}$/.test(code))return say('Kode room terdiri dari 6 huruf atau angka.');
 const id='bt-ldr-r-'+code,t0=Date.now(),MAX=90000,my=++joinSeq;joining=true;$('bJoin').textContent='Batal';let last='';
-try{while(Date.now()-t0<MAX&&phase==='menu'&&my===joinSeq){const x=await tryJoin(id);
+try{while(Date.now()-t0<MAX&&phase==='menu'&&my===joinSeq){const x=await tryJoinAny(id,true);
  if(phase!=='menu'||my!==joinSeq){if(x.p)try{x.p.destroy()}catch(e){}break}
- if(x.r==='ok'){hot=false;attach(x,id);say('');return}
+ if(x.r==='ok'){hot=false;attach(x,id);return}
  if(x.r==='full'){say('Room penuh atau game sudah dimulai.');return}
  if(x.r==='err'&&x.e==='nopeerjs'){say('Pustaka online gagal dimuat. Cek internet lalu muat ulang.');return}
  const left=Math.max(0,Math.ceil((MAX-(Date.now()-t0))/1000));
  last=x.r==='slow'?'slow':x.r==='err'?'err:'+x.e:'none';
- say(x.r==='slow'?`Room ketemu, tapi sambungan langsung belum berhasil. Mencoba lagi… (${left} dtk)`
+ say(x.r==='slow'?`Room ketemu. Mencoba lewat relay… (${left} dtk)`
   :x.r==='err'?`Belum bisa tersambung ke server perantara (${x.e}). Mencoba lagi… (${left} dtk)`
   :`Room ${code.toUpperCase()} belum aktif. Minta pembuat room membuka halamannya dan menunggu. Mencoba lagi… (${left} dtk)`);
  await sleep(2500)}
- if(my===joinSeq&&phase==='menu')say(last==='slow'?'Room ditemukan tapi sambungan langsung gagal. Jaringan salah satu pihak mungkin memblokirnya. Coba pindah ke WiFi atau data seluler yang lain.'
+ if(my===joinSeq&&phase==='menu')say(last==='slow'?'Room ditemukan, tapi sambungan langsung dan relay sama-sama gagal. Coba pindah ke WiFi atau data seluler yang lain di salah satu HP.'
   :`Room tidak ditemukan. Cek kodenya, dan pastikan pembuat room masih membuka halaman game (jangan pindah aplikasi). Info: ${last}`);
  }
 finally{if(my===joinSeq){joining=false;$('bJoin').textContent='Gabung'}}}
-function queueHost(p){role='host';hot=false;if(p)hostSetup(p);seats=[localSeat()];HS.queue=true;HS.qEnd=Date.now()+QWAIT;HS.lastLeft=-1;HS.code='';phase='lobby';show('lobby');lobbyPush()}
+function queueHost(p,id){role='host';hot=false;if(p)hostSetup(p,id);seats=[localSeat()];HS.queue=true;HS.qEnd=Date.now()+QWAIT;HS.lastLeft=-1;HS.code='';phase='lobby';show('lobby');lobbyPush()}
 async function startQueue(count){target=count;role='host';hot=false;qCancel=false;phase='lobby';show('lobby');renderLobby({humans:1,n:count,left:Math.ceil(QWAIT/1000),code:''});$('bStart').hidden=true;
-for(let round=0;round<2;round++)for(let k=1;k<=4;k++){if(qCancel)return;const id=`bt-ldr-q${count}-${k}`;let x=await tryJoin(id);if(qCancel){if(x.p)try{x.p.destroy()}catch(e){}return}
+for(let round=0;round<2;round++)for(let k=1;k<=4;k++){if(qCancel)return;const id=`bt-ldr-q${count}-${k}`;let x=await tryJoinAny(id,false);if(qCancel){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,id);return}
  if(x.r==='err')return queueHost(null);
  if(x.r==='none'||x.r==='slow'){const hp=await mkPeer(id);if(qCancel){if(hp.p)try{hp.p.destroy()}catch(e){}return}
-  if(hp.p)return queueHost(hp.p);
-  if(hp.err==='unavailable-id'){x=await tryJoin(id);if(x.r==='ok'){attach(x,id);return}}else return queueHost(null)}}
+  if(hp.p)return queueHost(hp.p,id);
+  if(hp.err==='unavailable-id'){x=await tryJoinAny(id,false);if(x.r==='ok'){attach(x,id);return}}else return queueHost(null)}}
 queueHost(null)}
 function startLocal(h){hot=h;role='host';target=selN;seats=h?Array.from({length:selN},()=>localSeat()):[localSeat()];startGame()}
 function leaveNow(){qCancel=true;const old=net;
 if(old){if(role==='client')try{old.c&&old.c.send({t:'bye'})}catch(e){}
  else seats.forEach(s=>{if(s.kind==='remote')send(s,{t:'end'})});
- setTimeout(()=>{try{old.p&&old.p.destroy()}catch(e){}},300)}
+ setTimeout(()=>{try{old.p&&old.p.destroy()}catch(e){}try{old.m&&old.m.destroy()}catch(e){}},300)}
 net=null;seats=[];st=null;info=[];phase='menu';role='host';hot=false;HS.queue=false;lastKey='';show('menu');refreshMenu()}
 $('bLeave').onclick=()=>{const live=phase==='play'&&st&&st.win===null&&!hot&&!(net&&net.over);
 if(live){if(Date.now()>leaveArm){leaveArm=Date.now()+4000;updateUI();setTimeout(updateUI,4100);return}pts=Math.max(100,pts-15);savePts()}
