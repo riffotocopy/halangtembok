@@ -26,7 +26,7 @@ button:disabled{opacity:.5;cursor:default}
 .chip.on{outline:2px solid var(--fg)}.chip.out{opacity:.45;text-decoration:line-through}
 canvas{width:100%;align-self:center;touch-action:manipulation}
 #pop{position:fixed;left:0;right:0;top:40%;text-align:center;font:900 52px Impact,system-ui;color:#fff;-webkit-text-stroke:2px #000;pointer-events:none;transform:rotate(-8deg)}
-#lobtitle{font-size:28px;font-weight:800;letter-spacing:.12em;margin:0}
+#lobtitle{user-select:all;font-size:28px;font-weight:800;letter-spacing:.12em;margin:0}
 p{margin:0;font-size:13px;line-height:1.5}
 .msg{min-height:1.5em;font-weight:600}
 input[type=file]{max-width:100%;font:inherit;font-size:13px}
@@ -50,7 +50,7 @@ input[type=file]{max-width:100%;font:inherit;font-size:13px}
 <section id="lobby" hidden>
  <p id="lobtitle"></p>
  <p id="lobinfo" aria-live="polite"></p>
- <div class="row"><button id="bStart">Mulai sekarang</button><button id="bCancel">Batal</button></div>
+ <div class="row"><button id="bCopy">Salin kode</button><button id="bStart">Mulai sekarang</button><button id="bCancel">Batal</button></div>
 </section>
 
 <section id="game" hidden>
@@ -75,7 +75,7 @@ const CFG={walls:{2:12,3:10,4:9,5:8,6:7},size:{2:[9,13],3:[9,9],4:[11,11],5:[13,
 const NAMES=['Oranye','Hijau','Biru','Pink','Ungu','Kuning'];
 const S=60,P=12,TOP=30,cv=$('cv'),g=cv.getContext('2d');
 let CW=9,CH=13,st=null,info=[],seats=[],role='host',phase='menu',net=null,hot=false,mySeat=0,target=2,selN=2,mode='move',ghost=null;
-let HS={dl:0,botAt:0,queue:false,qEnd:0,code:'',lastLeft:-1},clientDl=0,scored=0,lastKey='',leaveArm=0,qCancel=false,gen=0,pts=1000;
+let HS={dl:0,botAt:0,queue:false,qEnd:0,code:'',lastLeft:-1},clientDl=0,scored=0,lastKey='',leaveArm=0,qCancel=false,gen=0,pts=1000,joining=false,wl=null,lastRc=0;
 try{pts=+localStorage.getItem('bt_pts')||1000}catch(e){}
 const savePts=()=>{try{localStorage.setItem('bt_pts',pts)}catch(e){}};
 const token=Math.random().toString(36).slice(2)+Date.now().toString(36);
@@ -188,15 +188,18 @@ const i=c.seat,s=seats[i];if(i===undefined||!s||s.conn!==c)return;
 if(m.t==='act'&&phase==='play')apply(i,m.a,false);else if(m.t==='rm')voteRematch(i);else if(m.t==='bye')dropSeat(i)}
 function hostClose(c){const i=c.seat;if(i===undefined||!seats[i]||seats[i].conn!==c)return;
 if(phase==='lobby')dropSeat(i);else{seats[i].connected=false;seats[i].dcAt=Date.now();if(phase==='play'&&st)pushState(false)}}
-function hostSetup(p){net={p,hostId:p.id};p.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c))});p.on('disconnected',()=>{try{p.reconnect()}catch(e){}});p.on('error',()=>{})}
+function hostSetup(p){net={p,hostId:p.id};p.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c))});p.on('disconnected',()=>{setTimeout(recon,1500)});p.on('error',()=>{})}
 const lobbyObj=()=>({t:'lobby',humans:seats.length,n:target,left:HS.queue?Math.max(0,Math.ceil((HS.qEnd-Date.now())/1000)):-1,code:HS.queue?'':HS.code});
 function lobbyPush(){const m=lobbyObj();seats.forEach(s=>{if(s.kind==='remote')send(s,m)});renderLobby(m)}
 function renderLobby(m){$('lobtitle').textContent=m.code?m.code:'Mencari lawan…';
-$('lobinfo').textContent=(m.code&&role==='host'?'Kirim kode ini ke pasanganmu dan tunggu dia Gabung. ':'')+`Pemain masuk: ${m.humans} dari ${m.n}. `+(m.left>=0?`Slot kosong diisi bot dalam ${m.left} detik.`:'Slot kosong diisi bot saat dimulai.');
-$('bStart').hidden=!(role==='host'&&!HS.queue)}
+$('lobinfo').textContent=(m.code&&role==='host'?'Salin kode, kirim ke pasanganmu, lalu cepat kembali ke halaman ini dan tunggu dia Gabung. Jangan tutup halaman ini. ':'')+`Pemain masuk: ${m.humans} dari ${m.n}. `+(m.left>=0?`Slot kosong diisi bot dalam ${m.left} detik.`:'Slot kosong diisi bot saat dimulai.');
+$('bStart').hidden=!(role==='host'&&!HS.queue);$('bCopy').hidden=!(m.code&&role==='host')}
 
 /* ---------- tampilan ---------- */
-function show(name){['menu','lobby','game'].forEach(k=>$(k).hidden=k!==name)}
+function show(name){['menu','lobby','game'].forEach(k=>$(k).hidden=k!==name);if(name!=='menu')keepAwake()}
+async function keepAwake(){try{if(navigator.wakeLock&&document.visibilityState==='visible'&&(!wl||wl.released))wl=await navigator.wakeLock.request('screen')}catch(e){}}
+function recon(){const p=net&&net.p;if(p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(phase!=='menu')keepAwake();recon()}});
 const say=t=>{$('netmsg').textContent=t||'';if(phase==='menu')$('menumsg').textContent=t||''};
 const me=()=>hot?-1:(role==='host'?0:mySeat);
 const label=i=>NAMES[i]+(info[i]&&info[i].bot?' (bot)':'')+(i===me()?' (kamu)':'');
@@ -254,8 +257,8 @@ function mkPeer(id){return new Promise(res=>{if(!window.Peer)return res({err:'no
 const tm=setTimeout(()=>{if(!ok){ok=true;try{p.destroy()}catch(e){}res({err:'timeout'})}},10000);
 p.on('open',()=>{if(ok)return;ok=true;clearTimeout(tm);res({p})});p.on('error',e=>{if(!ok){ok=true;clearTimeout(tm);try{p.destroy()}catch(x){}res({err:e.type})}})})}
 async function tryJoin(hostId){const r=await mkPeer();if(!r.p)return{r:'err',e:r.err};const p=r.p;
-return new Promise(res=>{let done=false;const fin=(x,c,m)=>{if(done)return;done=true;clearTimeout(tm);if(x!=='ok')try{p.destroy()}catch(e){}res({r:x,p,c,m})};
-const tm=setTimeout(()=>fin('none'),7000);p.on('error',e=>fin(e.type==='peer-unavailable'?'none':'err'));
+return new Promise(res=>{let done=false;const fin=(x,c,m,e)=>{if(done)return;done=true;clearTimeout(tm);if(x!=='ok')try{p.destroy()}catch(z){}res({r:x,p,c,m,e})};
+const tm=setTimeout(()=>fin('slow'),20000);p.on('error',e=>fin(e.type==='peer-unavailable'?'none':'err',null,null,e.type));
 const c=p.connect(hostId,{reliable:true,serialization:'json'});
 c.on('open',()=>c.send({t:'join',token,pts}));c.on('data',m=>{if(m&&m.t==='hi')fin('ok',c,m);else if(m&&m.t==='full')fin('full')});c.on('close',()=>fin('none'))})}
 function attach(x,hostId){const old=net;role='client';net={p:x.p,c:x.c,hostId,over:false};mySeat=x.m.seat;target=x.m.n;if(old&&old.p&&old.p!==x.p)try{old.p.destroy()}catch(e){}
@@ -278,15 +281,31 @@ const randCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from
 async function createRoom(count){target=count;role='host';hot=false;qCancel=false;say('Menyiapkan room…');const code=randCode(),r=await mkPeer('bt-ldr-r-'+code.toLowerCase());
 if(!r.p)return say(r.err==='nopeerjs'?'Pustaka online gagal dimuat. Cek internet lalu muat ulang.':'Gagal membuat room ('+r.err+'). Coba lagi.');
 hostSetup(r.p);seats=[localSeat()];HS.code=code;HS.queue=false;phase='lobby';show('lobby');lobbyPush()}
-async function joinRoom(code){code=code.trim().toLowerCase();if(!/^[a-z0-9]{6}$/.test(code))return say('Kode room terdiri dari 6 huruf atau angka.');say('Menyambungkan…');
-const x=await tryJoin('bt-ldr-r-'+code);if(x.r==='ok'){hot=false;attach(x,'bt-ldr-r-'+code);say('');return}
-say(x.r==='full'?'Room penuh atau game sudah dimulai.':x.r==='none'?'Room tidak ditemukan. Cek kodenya dan pastikan pembuat room masih membuka game.':'Tidak bisa tersambung ('+x.e+'). Coba ganti jaringan.')}
+let joinSeq=0;
+async function joinRoom(code){if(joining){joinSeq++;joining=false;$('bJoin').textContent='Gabung';say('Pencarian dibatalkan.');return}
+code=code.trim().toLowerCase();if(!/^[a-z0-9]{6}$/.test(code))return say('Kode room terdiri dari 6 huruf atau angka.');
+const id='bt-ldr-r-'+code,t0=Date.now(),MAX=90000,my=++joinSeq;joining=true;$('bJoin').textContent='Batal';let last='';
+try{while(Date.now()-t0<MAX&&phase==='menu'&&my===joinSeq){const x=await tryJoin(id);
+ if(phase!=='menu'||my!==joinSeq){if(x.p)try{x.p.destroy()}catch(e){}break}
+ if(x.r==='ok'){hot=false;attach(x,id);say('');return}
+ if(x.r==='full'){say('Room penuh atau game sudah dimulai.');return}
+ if(x.r==='err'&&x.e==='nopeerjs'){say('Pustaka online gagal dimuat. Cek internet lalu muat ulang.');return}
+ const left=Math.max(0,Math.ceil((MAX-(Date.now()-t0))/1000));
+ last=x.r==='slow'?'slow':x.r==='err'?'err:'+x.e:'none';
+ say(x.r==='slow'?`Room ketemu, tapi sambungan langsung belum berhasil. Mencoba lagi… (${left} dtk)`
+  :x.r==='err'?`Belum bisa tersambung ke server perantara (${x.e}). Mencoba lagi… (${left} dtk)`
+  :`Room ${code.toUpperCase()} belum aktif. Minta pembuat room membuka halamannya dan menunggu. Mencoba lagi… (${left} dtk)`);
+ await sleep(2500)}
+ if(my===joinSeq&&phase==='menu')say(last==='slow'?'Room ditemukan tapi sambungan langsung gagal. Jaringan salah satu pihak mungkin memblokirnya. Coba pindah ke WiFi atau data seluler yang lain.'
+  :`Room tidak ditemukan. Cek kodenya, dan pastikan pembuat room masih membuka halaman game (jangan pindah aplikasi). Info: ${last}`);
+ }
+finally{if(my===joinSeq){joining=false;$('bJoin').textContent='Gabung'}}}
 function queueHost(p){role='host';hot=false;if(p)hostSetup(p);seats=[localSeat()];HS.queue=true;HS.qEnd=Date.now()+QWAIT;HS.lastLeft=-1;HS.code='';phase='lobby';show('lobby');lobbyPush()}
 async function startQueue(count){target=count;role='host';hot=false;qCancel=false;phase='lobby';show('lobby');renderLobby({humans:1,n:count,left:Math.ceil(QWAIT/1000),code:''});$('bStart').hidden=true;
 for(let round=0;round<2;round++)for(let k=1;k<=4;k++){if(qCancel)return;const id=`bt-ldr-q${count}-${k}`;let x=await tryJoin(id);if(qCancel){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,id);return}
  if(x.r==='err')return queueHost(null);
- if(x.r==='none'){const hp=await mkPeer(id);if(qCancel){if(hp.p)try{hp.p.destroy()}catch(e){}return}
+ if(x.r==='none'||x.r==='slow'){const hp=await mkPeer(id);if(qCancel){if(hp.p)try{hp.p.destroy()}catch(e){}return}
   if(hp.p)return queueHost(hp.p);
   if(hp.err==='unavailable-id'){x=await tryJoin(id);if(x.r==='ok'){attach(x,id);return}}else return queueHost(null)}}
 queueHost(null)}
@@ -299,7 +318,8 @@ net=null;seats=[];st=null;info=[];phase='menu';role='host';hot=false;HS.queue=fa
 $('bLeave').onclick=()=>{const live=phase==='play'&&st&&st.win===null&&!hot&&!(net&&net.over);
 if(live){if(Date.now()>leaveArm){leaveArm=Date.now()+4000;updateUI();setTimeout(updateUI,4100);return}pts=Math.max(100,pts-15);savePts()}
 leaveArm=0;leaveNow()};
-$('bCancel').onclick=leaveNow;$('bStart').onclick=()=>{if(role==='host'&&phase==='lobby')startGame()};
+$('bCancel').onclick=leaveNow;
+$('bCopy').onclick=()=>{const code=$('lobtitle').textContent;const fb=()=>say('Salin kode secara manual: '+code);try{navigator.clipboard.writeText(code).then(()=>{$('bCopy').textContent='Tersalin';setTimeout(()=>$('bCopy').textContent='Salin kode',1500)},fb)}catch(e){fb()}};$('bStart').onclick=()=>{if(role==='host'&&phase==='lobby')startGame()};
 $('bRematch').onclick=()=>{if(!st||st.win===null)return;if(role==='host')seats.forEach((s,j)=>{if(s.kind==='local')voteRematch(j)});else try{net.c.send({t:'rm'})}catch(e){}};
 $('bSolo').onclick=()=>startLocal(false);$('bHot').onclick=()=>startLocal(true);$('bQueue').onclick=()=>startQueue(selN);$('bRoom').onclick=()=>createRoom(selN);$('bJoin').onclick=()=>joinRoom($('room').value);
 function refreshMenu(){$('pts').textContent='Poinmu: '+pts;const s=CFG.size[selN];$('nhelp').textContent=`${selN} pemain · papan ${s[0]}×${s[1]} · ${CFG.walls[selN]} tembok per pemain`;
@@ -312,6 +332,7 @@ if(role==='host'&&phase==='play'&&st&&st.win===null){
  for(let j=0;j<seats.length;j++){const s=seats[j];if(s.kind==='remote'&&!s.connected&&!s.gone&&st.alive[j]&&now-s.dcAt>DCWAIT){s.gone=true;forfeit(j);return}}
  const s=seats[st.turn];if(now>=HS.dl)auto(st.turn,s.kind!=='bot');else if(HS.botAt&&now>=HS.botAt)auto(st.turn,s.kind==='remote')}
 else if(role==='host'&&phase==='lobby'&&HS.queue){const left=Math.ceil((HS.qEnd-now)/1000);if(left!==HS.lastLeft){HS.lastLeft=left;lobbyPush()}if(now>=HS.qEnd)startGame()}
+if(net&&now-lastRc>4000){lastRc=now;recon()}
 if(phase==='play'&&st)renderStatus()},200);
 refreshMenu();
 </script></body></html>
