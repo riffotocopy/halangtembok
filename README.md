@@ -9,3 +9,6 @@ Main: buka halaman GitHub Pages repo ini. Pilih "Buat room", kirim kodenya ke te
 - Pemain yang terputus lebih dari 1 menit dianggap kalah.
 
 Koneksi antar pemain memakai PeerJS (peer-to-peer), jadi tidak butuh server sendiri. Pembuat room harus tetap membuka halamannya.
+- Kalau halaman pemain yang gabung termuat ulang, tombol "Kembali ke game tadi" memasukkannya lagi (dalam 1 menit).
+- Poin hanya berubah kalau ada lawan manusia.
+- Tombol gaya (😎 💃 🐢 👋 🤭) buat memancing lawan, jeda 3 detik. Bot kadang membalas.
