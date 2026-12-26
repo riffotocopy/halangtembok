@@ -71,7 +71,7 @@ input[type=file]{max-width:100%;font:inherit;font-size:13px}
 
 <script>
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=k=>Math.random()*k|0;
-let TURN=20000,QWAIT=40000,DCWAIT=60000,BOTMIN=600,P2PT=10000,LIVE=25000,RACK=9000;
+let TURN=20000,QWAIT=40000,DCWAIT=60000,BOTMIN=600,P2PT=10000,LIVE=25000,RACK=9000,PING=3000,STALEC=9000,STALEH=12000,lastPing=0,lastRxC=0;
 const CFG={walls:{2:12,3:10,4:9,5:8,6:7},size:{2:[9,13],3:[9,9],4:[11,11],5:[13,13],6:[13,13]}};
 const NAMES=['Oranye','Hijau','Biru','Pink','Ungu','Kuning'];
 const S=60,P=12,TOP=30,cv=$('cv'),g=cv.getContext('2d');
@@ -158,7 +158,7 @@ st.seq++;pushState(st.win===null&&st.turn!==prev)}
 function mkInfo(){return seats.map(s=>({bot:s.kind==='bot',pts:s.pts,conn:s.kind!=='remote'||(s.connected&&!s.gone)}))}
 function send(s,m){try{s.conn&&s.conn.send(m)}catch(e){}}
 function pushState(reset){const now=Date.now();if(reset)HS.dl=now+TURN;const s=seats[st.turn];
-HS.botAt=st.win===null?(s.kind==='bot'?now+BOTMIN+rnd(700):(s.kind==='remote'&&!s.connected?now+1200:0)):0;
+HS.botAt=st.win===null?(s.kind==='bot'?now+BOTMIN+rnd(700):0):0;
 info=mkInfo();const m={t:'st',st,rem:Math.max(0,HS.dl-now),info};
 seats.forEach(x=>{if(x.kind==='remote'&&x.connected)send(x,m)});onState()}
 const localSeat=()=>({kind:'local',pts});
@@ -180,13 +180,15 @@ if(phase==='lobby'){seats.splice(i,1);seats.forEach((x,j)=>{if(x.conn)x.conn.sea
 else if(phase==='play'){s.gone=true;s.connected=false;if(st.win===null)forfeit(i);else{info=mkInfo();onState()}}}
 function hostMsg(c,m){if(!m||typeof m!=='object')return;
 if(m.t==='join'){const tok=String(m.token||'').slice(0,60);const i=seats.findIndex(s=>s.kind==='remote'&&s.token===tok);
- if(i>=0&&!seats[i].gone){const s=seats[i];s.conn=c;s.connected=true;s.dcAt=0;c.seat=i;send(s,{t:'hi',seat:i,n:target});
+ if(i>=0&&!seats[i].gone){const s=seats[i];s.conn=c;s.connected=true;s.dcAt=0;s.lastRx=Date.now();c.seat=i;send(s,{t:'hi',seat:i,n:target});
   if(phase==='play'){info=mkInfo();send(s,{t:'st',st,rem:Math.max(0,HS.dl-Date.now()),info});onState()}else lobbyPush();return}
  if(phase!=='lobby'||seats.length>=target){try{c.send({t:'full'})}catch(e){}setTimeout(()=>{try{c.close()}catch(e){}},300);return}
- seats.push({kind:'remote',token:tok,conn:c,connected:true,pts:clamp(+m.pts||1000,0,9999)});c.seat=seats.length-1;send(seats[c.seat],{t:'hi',seat:c.seat,n:target});
+ seats.push({kind:'remote',token:tok,conn:c,connected:true,lastRx:Date.now(),pts:clamp(+m.pts||1000,0,9999)});c.seat=seats.length-1;send(seats[c.seat],{t:'hi',seat:c.seat,n:target});
  if(seats.length>=target)startGame();else lobbyPush();return}
 const i=c.seat,s=seats[i];if(i===undefined||!s||s.conn!==c)return;
-if(m.t==='act'&&phase==='play')apply(i,m.a,false);else if(m.t==='rm')voteRematch(i);else if(m.t==='bye')dropSeat(i)}
+s.lastRx=Date.now();if(!s.connected&&!s.gone){s.connected=true;s.dcAt=0;if(phase==='play'&&st)pushState(false)}
+if(m.t==='ping'){if(phase==='play'&&st)send(s,{t:'st',st,rem:Math.max(0,HS.dl-Date.now()),info:mkInfo()});else send(s,lobbyObj())}
+else if(m.t==='act'&&phase==='play')apply(i,m.a,false);else if(m.t==='rm')voteRematch(i);else if(m.t==='bye')dropSeat(i)}
 function hostClose(c){const i=c.seat;if(i===undefined||!seats[i]||seats[i].conn!==c)return;
 if(phase==='lobby')dropSeat(i);else{seats[i].connected=false;seats[i].dcAt=Date.now();if(phase==='play'&&st)pushState(false)}}
 function hostSetup(p,id){net={p,m:null,hostId:id||(p&&p.id)};const on=q=>q.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c))});
@@ -234,7 +236,7 @@ $('mMove').disabled=$('mWall').disabled=!myTurn();renderStatus();draw()}
 function setMode(m){mode=m;ghost=null;$('mMove').setAttribute('aria-pressed',m==='move');$('mWall').setAttribute('aria-pressed',m==='wall');draw()}
 function onState(){setDims();const key=st.gen+':'+st.seq,fresh=key!==lastKey;lastKey=key;
 if(phase!=='play'){phase='play';show('game')}
-ghost=null;if(fresh&&st.ev==='start'){mode='move';$('mMove').setAttribute('aria-pressed',true);$('mWall').setAttribute('aria-pressed',false)}
+if(fresh){ghost=null;if(st.ev==='start'){mode='move';$('mMove').setAttribute('aria-pressed',true);$('mWall').setAttribute('aria-pressed',false)}}
 if(fresh){let n='';
  if(st.win!==null&&st.win>=0){const w=hot||st.win===me();play(w?'win':'lose');pop(w?'MENANG! 🎉':'KALAH 😭')}
  else if(st.win===-1)pop('SERI');
@@ -301,10 +303,10 @@ return new Promise(res=>{let done=false;const fin=(x,c,m,e)=>{if(done)return;don
 const tm=setTimeout(()=>fin('slow'),relay?20000:(window.mqtt?P2PT:20000));p.on('error',e=>fin(e.type==='peer-unavailable'?'none':'err',null,null,e.type));
 const c=p.connect(hostId,{reliable:true,serialization:'json'});
 c.on('open',()=>c.send({t:'join',token,pts}));c.on('data',m=>{if(m&&m.t==='hi')fin('ok',c,m);else if(m&&m.t==='full')fin('full')});c.on('close',()=>fin('none'))})}
-function attach(x,hostId){const old=net;role='client';net={p:x.p,c:x.c,hostId,over:false,via:x.via};mySeat=x.m.seat;target=x.m.n;if(old&&old.p&&old.p!==x.p)try{old.p.destroy()}catch(e){}
+function attach(x,hostId){const old=net;role='client';net={p:x.p,c:x.c,hostId,over:false,via:x.via,rc:null,warn:0};lastRxC=Date.now();lastPing=0;mySeat=x.m.seat;target=x.m.n;if(old&&old.p&&old.p!==x.p)try{old.p.destroy()}catch(e){}
 x.c.on('data',clientMsg);x.c.on('close',()=>clientLost(x.c));x.p.on('disconnected',()=>{try{x.p.reconnect()}catch(e){}});say(x.via==='relay'?'Tersambung lewat relay (jaringan memblokir sambungan langsung).':'');
 if(phase!=='play'){phase='lobby';show('lobby');qCancel=false}}
-function clientMsg(m){if(!m||typeof m!=='object')return;
+function clientMsg(m){if(!m||typeof m!=='object')return;lastRxC=Date.now();if(net&&net.warn){net.warn=0;if(!net.over)say('')}
 if(m.t==='hi'){mySeat=m.seat;target=m.n}
 else if(m.t==='lobby'){if(phase!=='play')renderLobby(m)}
 else if(m.t==='st'){if(!validSt(m.st))return;st=m.st;info=Array.isArray(m.info)?m.info:[];clientDl=Date.now()+(+m.rem||0);onState()}
@@ -312,11 +314,12 @@ else if(m.t==='end'){net.over=true;say('Pembuat room keluar. Game berakhir.');if
 function validSt(x){const ok=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;return !!x&&ok(x.n,2,6)&&ok(x.W,5,15)&&ok(x.H,5,15)&&ok(x.turn,0,x.n-1)&&(x.win===null||ok(x.win,-1,x.n-1))&&ok(x.gen,0,1e9)&&ok(x.seq,0,1e6)&&ok(x.evSeat,0,x.n-1)
 &&[x.pos,x.alive,x.left].every(a=>Array.isArray(a)&&a.length===x.n)&&x.pos.every(p=>p&&ok(p.c,0,x.W-1)&&ok(p.r,0,x.H-1))&&x.left.every(v=>ok(v,0,30))
 &&Array.isArray(x.w)&&x.w.length<=150&&x.w.every(w=>w&&typeof w.h==='boolean'&&ok(w.x,0,x.W)&&ok(w.y,0,x.H)&&ok(w.o,0,x.n-1))&&Array.isArray(x.rm)}
-async function clientLost(c){if(!net||net.c!==c||net.over||role!=='client'||phase==='menu')return;const t0=Date.now(),hostId=net.hostId;say('Terputus. Mencoba tersambung kembali…');
+async function clientLost(c){if(!net||net.c!==c||net.over||role!=='client'||phase==='menu'||net.rc===c)return;net.rc=c;const t0=Date.now(),hostId=net.hostId;say('Terputus. Mencoba tersambung kembali…');
 while(role==='client'&&phase!=='menu'&&net&&net.c===c&&Date.now()-t0<DCWAIT){const x=await tryJoinAny(hostId,true);
  if(role!=='client'||phase==='menu'||!net||net.c!==c){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,hostId);say('Tersambung kembali.');return}if(x.r==='full')break;await sleep(2500)}
 if(role==='client'&&phase!=='menu'&&net&&net.c===c){net.over=true;say('Tidak bisa tersambung kembali. Kamu dianggap menyerah.');if(!st||st.win===null){pts=Math.max(100,pts-15);savePts()}updateUI()}}
+function forceReconnect(){const c=net&&net.c;if(!c)return;try{c.close()}catch(e){}clientLost(c)}
 const randCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:6},()=>A[rnd(32)]).join('')};
 async function createRoom(count){target=count;role='host';hot=false;qCancel=false;say('Menyiapkan room…');const code=randCode(),r=await mkPeer('bt-ldr-r-'+code.toLowerCase());
 if(!r.p&&(r.err==='unavailable-id'||!window.mqtt))return say(r.err==='nopeerjs'?'Pustaka online gagal dimuat. Cek internet lalu muat ulang.':'Gagal membuat room ('+r.err+'). Coba lagi.');
@@ -369,10 +372,14 @@ for(let k=2;k<=6;k++){const b=document.createElement('button');b.textContent=k+'
 /* ---------- detak waktu host ---------- */
 setInterval(()=>{const now=Date.now();
 if(role==='host'&&phase==='play'&&st&&st.win===null){
+ let stale=false;seats.forEach(s=>{if(s.kind==='remote'&&s.connected&&!s.gone&&s.lastRx&&now-s.lastRx>STALEH){s.connected=false;s.dcAt=now;stale=true}});if(stale){pushState(false);return}
  for(let j=0;j<seats.length;j++){const s=seats[j];if(s.kind==='remote'&&!s.connected&&!s.gone&&st.alive[j]&&now-s.dcAt>DCWAIT){s.gone=true;forfeit(j);return}}
  const s=seats[st.turn];if(now>=HS.dl)auto(st.turn,s.kind!=='bot');else if(HS.botAt&&now>=HS.botAt)auto(st.turn,s.kind==='remote')}
 else if(role==='host'&&phase==='lobby'&&HS.queue){const left=Math.ceil((HS.qEnd-now)/1000);if(left!==HS.lastLeft){HS.lastLeft=left;lobbyPush()}if(now>=HS.qEnd)startGame()}
 if(net&&now-lastRc>4000){lastRc=now;recon()}
+if(role==='client'&&net&&net.c&&!net.over&&!net.rc&&phase!=='menu'){
+ if(now-lastPing>PING){lastPing=now;try{net.c.send({t:'ping'})}catch(e){}}
+ if(now-lastRxC>STALEC)forceReconnect();else if(now-lastRxC>STALEC*.5&&!net.warn){net.warn=1;say('Sambungan tidak stabil…')}}
 if(phase==='play'&&st)renderStatus()},200);
 refreshMenu();
 </script></body></html>
