@@ -24,7 +24,7 @@ button:disabled{opacity:.5;cursor:default}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:var(--board)}
 .chip i{width:10px;height:10px;border-radius:50%;flex:none}
 .chip.on{outline:2px solid var(--fg)}.chip.out{opacity:.45;text-decoration:line-through}
-canvas{width:100%;align-self:center;touch-action:manipulation}
+canvas{width:100%;align-self:center;touch-action:manipulation}canvas.aim{touch-action:none}
 #pop{position:fixed;left:0;right:0;top:40%;text-align:center;font:900 52px Impact,system-ui;color:#fff;-webkit-text-stroke:2px #000;pointer-events:none;transform:rotate(-8deg)}
 #lobtitle{user-select:all;font-size:28px;font-weight:800;letter-spacing:.12em;margin:0}
 p{margin:0;font-size:13px;line-height:1.5}
@@ -59,11 +59,11 @@ input[type=file]{max-width:100%;font:inherit;font-size:13px}
  <div id="players"></div>
  <div id="status" aria-live="polite"></div>
  <canvas id="cv"></canvas>
- <div class="row"><button id="mMove" aria-pressed="true">Jalan</button><button id="mWall" aria-pressed="false">Pasang tembok</button></div>
+ <div class="row"><button id="mMove" aria-pressed="true">Jalan</button><button id="mH" aria-pressed="false">━ Mendatar</button><button id="mV" aria-pressed="false">┃ Tegak</button></div>
  <div class="row" id="gaya" role="group" aria-label="Gaya"></div>
  <div class="row"><button id="bRematch" hidden>Rematch</button><button id="bLeave">Keluar</button></div>
  <p class="msg" id="netmsg" aria-live="polite"></p>
- <p>Pasang tembok: ketuk dekat garis untuk melihat bayangan, ketuk lagi di tempat yang sama untuk memasang.</p>
+ <p>Pasang tembok: pilih Mendatar atau Tegak, ketuk atau geser di papan untuk menaruh bayangan, lalu tekan tombol Pasang. Bayangan merah berarti tidak bisa dipasang di situ.</p>
 </section>
 
 <div class="row"><button id="mute" aria-pressed="true">Suara: nyala</button><button id="test">Tes FAHH</button></div>
@@ -226,7 +226,7 @@ g.fillStyle=css('--goal');g.font='bold 20px system-ui';g.textAlign='center';g.te
 g.fillStyle=css('--board');g.fillRect(P,T,CW*S,CH*S);g.globalAlpha=.22;g.fillStyle=css('--goal');g.fillRect(P,T,CW*S,S);g.globalAlpha=1;
 g.strokeStyle=css('--line');g.lineWidth=2;g.beginPath();for(let c=0;c<=CW;c++){g.moveTo(P+c*S,T);g.lineTo(P+c*S,T+CH*S)}for(let r=0;r<=CH;r++){g.moveTo(P,T+r*S);g.lineTo(P+CW*S,T+r*S)}g.stroke();
 if(myTurn()&&mode==='move')for(const m of moves(st.turn)){g.fillStyle=cols[st.turn];g.globalAlpha=.28;g.fillRect(P+m.c*S+5,T+m.r*S+5,S-10,S-10);g.globalAlpha=1}
-st.w.forEach(w=>seg(w,cols[w.o],1));if(ghost)seg(ghost,cols[st.turn],.45);
+st.w.forEach(w=>seg(w,cols[w.o],1));if(ghost)seg(ghost,ghost.bad?'#e02424':cols[st.turn],ghost.bad?.8:.45);
 st.pos.forEach((p,i)=>{if(!st.alive[i])return;const x=P+p.c*S+S/2,y=T+p.r*S+S/2;
  if(st.turn===i&&st.win===null){g.strokeStyle=css('--fg');g.lineWidth=3;g.beginPath();g.arc(x,y,24,0,7);g.stroke()}
  const q=pose(i,x,y);g.save();g.translate(q.x,q.y);g.rotate(q.rot);g.scale(q.sc,q.sc);g.fillStyle=cols[i];g.beginPath();g.arc(0,0,19,0,7);g.fill();g.fillStyle='#fff';g.font='bold 18px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(i+1,0,1);g.restore()});bubbles()}
@@ -239,11 +239,12 @@ st.pos.forEach((p,i)=>{const s=document.createElement('span');s.className='chip'
 const over=st.win!==null,voted=st.rm.includes(role==='host'?0:mySeat);
 $('bRematch').hidden=!over||(role==='client'&&net&&net.over);$('bRematch').disabled=voted&&!hot;$('bRematch').textContent=voted&&!hot?'Menunggu pemain lain…':'Rematch';
 $('bLeave').textContent=over?'Menu':(Date.now()<leaveArm?'Ketuk lagi untuk menyerah':'Keluar');
-$('mMove').disabled=$('mWall').disabled=!myTurn();renderStatus();draw()}
-function setMode(m){mode=m;ghost=null;$('mMove').setAttribute('aria-pressed',m==='move');$('mWall').setAttribute('aria-pressed',m==='wall');draw()}
+$('mMove').disabled=$('mH').disabled=$('mV').disabled=!myTurn();wallButtons();renderStatus();draw()}
+function wallButtons(){for(const[id,m,t]of[['mMove','move'],['mH','h','━ Mendatar'],['mV','v','┃ Tegak']]){const on=mode===m,b=$(id);b.setAttribute('aria-pressed',on);if(t)b.textContent=on&&ghost&&!ghost.bad?'✓ Pasang':t}cv.classList.toggle('aim',mode!=='move')}
+function setMode(m){mode=m;ghost=null;wallButtons();draw()}
 function onState(){setDims();const key=st.gen+':'+st.seq,fresh=key!==lastKey;lastKey=key;
 if(phase!=='play'){phase='play';show('game')}
-if(fresh){ghost=null;if(st.ev==='start')for(const i in anim)delete anim[i];if(st.ev==='start'){mode='move';$('mMove').setAttribute('aria-pressed',true);$('mWall').setAttribute('aria-pressed',false)}}
+if(fresh){ghost=null;if(st.ev==='start')for(const i in anim)delete anim[i];if(st.ev==='start')mode='move'}
 if(fresh){let n='';
  if(st.win!==null&&st.win>=0){const w=hot||st.win===me();play(w?'win':'lose');pop(w?'MENANG! 🎉':'KALAH 😭')}
  else if(st.win===-1)pop('SERI');
@@ -255,14 +256,19 @@ if(fresh){let n='';
 if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`)}}
 updateUI()}
 function act(a){if(role==='host')apply(st.turn,a,false);else try{net.c.send({t:'act',a})}catch(e){}}
-cv.onclick=e=>{if(!myTurn())return;const b=cv.getBoundingClientRect(),x=((e.clientX-b.left)*cv.width/b.width-P)/S,y=((e.clientY-b.top)*cv.height/b.height-P-TOP)/S;
-if(mode==='move'){const m=moves(st.turn).find(m=>m.c===Math.floor(x)&&m.r===Math.floor(y));if(m)act({k:'m',c:m.c,r:m.r});return}
-if(st.left[st.turn]<1){say('Tembokmu sudah habis.');return}
-const h=Math.abs(y-Math.round(y))<Math.abs(x-Math.round(x)),cl=(v,a,z)=>Math.max(a,Math.min(z,v));
-const w=h?{h,x:cl(Math.round(x-1),0,CW-2),y:cl(Math.round(y),1,CH-1)}:{h,x:cl(Math.round(x),1,CW-1),y:cl(Math.round(y-1),0,CH-2)};
-if(ghost&&ghost.h===w.h&&ghost.x===w.x&&ghost.y===w.y){act({k:'w',h:w.h,x:w.x,y:w.y});return}
-ghost=legal(w)?w:null;draw();if(!ghost)say('Tembok tidak bisa dipasang di situ.')};
-$('mMove').onclick=()=>setMode('move');$('mWall').onclick=()=>setMode('wall');
+function boardPos(e){const b=cv.getBoundingClientRect();return{x:((e.clientX-b.left)*cv.width/b.width-P)/S,y:((e.clientY-b.top)*cv.height/b.height-P-TOP)/S}}
+/* tembok selebar 2 kotak, titik tengahnya mengikuti jari */
+function aim(e){const{x,y}=boardPos(e),h=mode==='h';const w=h?{h,x:clamp(Math.round(x-1),0,CW-2),y:clamp(Math.round(y),1,CH-1)}:{h,x:clamp(Math.round(x),1,CW-1),y:clamp(Math.round(y-1),0,CH-2)};
+w.bad=!legal(w);ghost=w;say(w.bad?'Tembok tidak bisa dipasang di situ.':'');wallButtons();draw()}
+const aiming=()=>myTurn()&&mode!=='move'&&st.left[st.turn]>0;
+cv.onpointerdown=e=>{if(!aiming())return;try{cv.setPointerCapture(e.pointerId)}catch(x){}aim(e)};
+cv.onpointermove=e=>{if(aiming()&&cv.hasPointerCapture(e.pointerId))aim(e)};
+cv.onclick=e=>{if(!myTurn()||mode!=='move')return;const{x,y}=boardPos(e),m=moves(st.turn).find(m=>m.c===Math.floor(x)&&m.r===Math.floor(y));if(m)act({k:'m',c:m.c,r:m.r})};
+function wallTap(m){if(!myTurn())return;if(st.left[st.turn]<1)return say('Tembokmu sudah habis.');
+if(mode===m&&ghost&&!ghost.bad&&legal(ghost)){const w=ghost;ghost=null;wallButtons();act({k:'w',h:w.h,x:w.x,y:w.y});return}
+/* ganti arah: bayangan ikut berputar di titik yang sama */
+const old=ghost;setMode(m);if(old){const h=m==='h';if(old.h!==h){const cx=old.h?old.x+1:old.x,cy=old.h?old.y:old.y+1;const w=h?{h,x:clamp(cx-1,0,CW-2),y:clamp(cy,1,CH-1)}:{h,x:clamp(cx,1,CW-1),y:clamp(cy-1,0,CH-2)};w.bad=!legal(w);ghost=w}else ghost=old;wallButtons();draw()}}
+$('mMove').onclick=()=>setMode('move');$('mH').onclick=()=>wallTap('h');$('mV').onclick=()=>wallTap('v');
 
 /* ---------- gaya (pancing lawan) ---------- */
 const GAYA=[['😎','Santai bos','spin'],['💃','Joget dulu','dance'],['🐢','Lama amat!','jump'],['👋','Dadah~','shake'],['🤭','Ups, ketutup','big']];
