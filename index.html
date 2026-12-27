@@ -65,6 +65,17 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
 .confetti{position:fixed;top:-12px;width:9px;height:14px;pointer-events:none;animation:fall linear forwards;z-index:4}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.confetti{display:none}}
+#pts{flex:none;cursor:pointer;color:var(--fg);border:0}
+#profile h2,#profile h3{margin:0;text-align:center}
+#pcard{display:flex;flex-direction:column;align-items:center;gap:4px}
+#pv{width:132px;height:132px;max-width:132px}
+#pshow{font-weight:700;font-size:18px}
+#pname{padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--board);color:var(--fg);font:inherit;text-align:center}
+#avgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#avgrid button{padding:6px 0;font-size:24px;min-width:0}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--board);border-radius:14px;padding:10px 4px;text-align:center;box-shadow:0 3px 0 var(--shadow)}
+.stat b{display:block;font-size:22px}.stat span{font-size:12px;opacity:.75}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -74,7 +85,7 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
 <h1>🧱 Balapan Tembok<small>Lari ke FINISH, halangi lawanmu!</small></h1>
 
 <section id="menu">
- <p id="pts"></p>
+ <button id="pts" aria-label="Buka profil"></button>
  <div class="row" id="nrow" role="group" aria-label="Jumlah pemain"></div>
  <p id="nhelp"></p>
  <div class="row"><button id="bSolo">🤖 Lawan bot</button><button id="bHot">👫 Satu layar</button></div>
@@ -83,6 +94,18 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
  <div class="row"><button id="bResume" hidden>Kembali ke game tadi</button></div>
  <p class="msg" id="menumsg" aria-live="polite"></p>
  <details><summary>📖 Cara main</summary><p>Sampai ke baris FINISH di atas lebih dulu. Tiap giliran pilih satu: jalan 1 kotak atau pasang tembok. Tembok tidak boleh menutup jalan siapa pun sepenuhnya. Poin hanya berubah kalau ada lawan manusia. Waktu tiap giliran 20 detik; kalau habis, bot memainkan giliranmu. Pemain pertama diacak dan bergantian tiap Rematch.</p></details>
+</section>
+
+<section id="profile" hidden>
+ <h2>👤 Profil</h2>
+ <div id="pcard"><canvas id="pv" width="132" height="132" aria-label="Pratinjau bidak"></canvas><p id="pshow"></p></div>
+ <label for="pname">Nama panggilan (maksimal 12 huruf)</label>
+ <input id="pname" maxlength="12" placeholder="Pemain" autocomplete="off">
+ <p>Pilih avatar. Avatar tampil di bidakmu dan dilihat pemain lain.</p>
+ <div id="avgrid" role="radiogroup" aria-label="Avatar"></div>
+ <h3>📊 Statistik</h3>
+ <div id="stats"></div>
+ <div class="row"><button id="bResetStats">Reset statistik</button><button id="bProfBack">Selesai</button></div>
 </section>
 
 <section id="lobby" hidden>
@@ -124,6 +147,19 @@ let CW=9,CH=13,st=null,info=[],seats=[],role='host',phase='menu',net=null,hot=fa
 let HS={dl:0,botAt:0,queue:false,qEnd:0,code:'',lastLeft:-1},clientDl=0,scored=0,lastKey='',leaveArm=0,qCancel=false,gen=0,pts=1000,joining=false,wl=null,lastRc=0;
 try{pts=+localStorage.getItem('bt_pts')||1000}catch(e){}
 const savePts=()=>{try{localStorage.setItem('bt_pts',pts)}catch(e){}};
+/* ---------- profil & statistik ---------- */
+const AVATARS=['🙂','😎','🤠','🥳','😺','🐶','🐼','🦊','🐸','🐵','🦁','🐯','🐧','🐙','🦄','🐲','👻','🤖','👽','🎃','🚀','⚡','🔥','⭐'];
+const AVNAMES=['Wajah bawaan'];
+const BOTNAMES=['Bimo','Rani','Doni','Sari','Joko','Tika','Fajar','Nina','Budi','Maya','Dewi','Rizky'];
+const cleanName=v=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,12);
+const okAv=a=>Number.isInteger(a)&&a>=0&&a<AVATARS.length;
+const cleanProf=o=>({n:cleanName(o&&o.n),a:o&&okAv(o.a)?o.a:0});
+let prof={n:'',a:0};try{prof=cleanProf(JSON.parse(localStorage.getItem('bt_prof')))}catch(e){}
+const saveProf=()=>{try{localStorage.setItem('bt_prof',JSON.stringify(prof))}catch(e){}};
+let stats={g:0,w:0,l:0,s:0,b:0,og:0,ow:0};try{Object.assign(stats,JSON.parse(localStorage.getItem('bt_stats'))||{})}catch(e){}
+for(const k in stats)if(!Number.isFinite(stats[k])||stats[k]<0)stats[k]=0;
+const saveStats=()=>{try{localStorage.setItem('bt_stats',JSON.stringify(stats))}catch(e){}};
+function recordResult(won,online){stats.g++;if(won){stats.w++;stats.s++;stats.b=Math.max(stats.b,stats.s)}else{stats.l++;stats.s=0}if(online){stats.og++;if(won)stats.ow++}saveStats()}
 let token=Math.random().toString(36).slice(2)+Date.now().toString(36);
 /* sesi gabung disimpan supaya bisa masuk lagi setelah halaman dimuat ulang */
 const loadSess=()=>{try{const x=JSON.parse(localStorage.getItem('bt_sess'));return x&&Date.now()-x.at<DCWAIT?x:null}catch(e){return null}};
@@ -206,14 +242,14 @@ function forfeit(j){if(!st||st.win!==null||!st.alive[j])return;const prev=st.tur
 st.evSeat=j;st.auto=false;st.why='';
 if(alive.length===1){st.win=alive[0];st.ev='win';st.why='forfeit'}else{st.ev='out';if(prev===j)advance(j)}
 st.seq++;pushState(st.win===null&&st.turn!==prev)}
-function mkInfo(){return seats.map(s=>({bot:s.kind==='bot',pts:s.pts,conn:s.kind!=='remote'||(s.connected&&!s.gone)}))}
+function mkInfo(){return seats.map(s=>({bot:s.kind==='bot',pts:s.pts,n:s.prof?s.prof.n:'',a:s.prof?s.prof.a:0,conn:s.kind!=='remote'||(s.connected&&!s.gone)}))}
 function send(s,m){try{s.conn&&s.conn.send(m)}catch(e){}}
 function pushState(reset){const now=Date.now();if(reset)HS.dl=now+TURN;const s=seats[st.turn];
 HS.botAt=st.win===null?(s.kind==='bot'?now+BOTMIN+rnd(700):0):0;
 info=mkInfo();const m={t:'st',st,rem:Math.max(0,HS.dl-now),info};
 seats.forEach(x=>{if(x.kind==='remote'&&x.connected)send(x,m)});onState()}
-const localSeat=()=>({kind:'local',pts});
-const botSeat=avg=>{const p=Math.round(clamp(avg+Math.random()*160-80,300,3000));return{kind:'bot',pts:p,skill:clamp((p-700)/800,.15,.95)}};
+const localSeat=()=>({kind:'local',pts,prof:{n:prof.n,a:prof.a}});
+const botSeat=avg=>{const p=Math.round(clamp(avg+Math.random()*160-80,300,3000));return{kind:'bot',pts:p,skill:clamp((p-700)/800,.15,.95),prof:{n:BOTNAMES[rnd(BOTNAMES.length)],a:1+rnd(AVATARS.length-1)}}};
 function avgPts(){const h=seats.filter(s=>s.kind!=='bot');return h.length?h.reduce((a,s)=>a+s.pts,0)/h.length:pts}
 function newGame(first){const n=seats.length,[w,h]=CFG.size[n],avg=avgPts();
 seats.forEach((s,i)=>{if(s.kind==='remote'&&(!s.connected||s.gone))seats[i]=botSeat(avg)});
@@ -234,7 +270,7 @@ if(m.t==='join'){const tok=String(m.token||'').slice(0,60);const i=seats.findInd
  if(i>=0&&!seats[i].gone){const s=seats[i];s.conn=c;s.connected=true;s.dcAt=0;s.lastRx=Date.now();c.seat=i;send(s,{t:'hi',seat:i,n:target});
   if(phase==='play'){info=mkInfo();send(s,{t:'st',st,rem:Math.max(0,HS.dl-Date.now()),info});onState()}else lobbyPush();return}
  if(phase!=='lobby'||seats.length>=target){try{c.send({t:'full'})}catch(e){}setTimeout(()=>{try{c.close()}catch(e){}},300);return}
- seats.push({kind:'remote',token:tok,conn:c,connected:true,lastRx:Date.now(),pts:clamp(+m.pts||1000,0,9999)});c.seat=seats.length-1;send(seats[c.seat],{t:'hi',seat:c.seat,n:target});
+ seats.push({kind:'remote',token:tok,conn:c,connected:true,lastRx:Date.now(),pts:clamp(+m.pts||1000,0,9999),prof:cleanProf(m.prof)});c.seat=seats.length-1;send(seats[c.seat],{t:'hi',seat:c.seat,n:target});
  if(seats.length>=target)startGame();else lobbyPush();return}
 const i=c.seat,s=seats[i];if(i===undefined||!s||s.conn!==c)return;
 s.lastRx=Date.now();if(!s.connected&&!s.gone){s.connected=true;s.dcAt=0;if(phase==='play'&&st)pushState(false)}
@@ -245,11 +281,12 @@ if(phase==='lobby')dropSeat(i);else{seats[i].connected=false;seats[i].dcAt=Date.
 function hostSetup(p,id){net={p,m:null,hostId:id||(p&&p.id)};const on=q=>q.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c))});
 if(p){on(p);p.on('disconnected',()=>{setTimeout(recon,1500)});p.on('error',()=>{})}
 if(window.mqtt&&net.hostId){const m=new MPeer(net.hostId);net.m=m;on(m);m.on('error',()=>{})}}
-const lobbyObj=()=>({t:'lobby',humans:seats.length,n:target,left:HS.queue?Math.max(0,Math.ceil((HS.qEnd-Date.now())/1000)):-1,code:HS.queue?'':HS.code});
+const lobbyObj=()=>({t:'lobby',humans:seats.length,n:target,ps:seats.map(s=>s.prof?{n:s.prof.n,a:s.prof.a}:{n:'',a:0}),left:HS.queue?Math.max(0,Math.ceil((HS.qEnd-Date.now())/1000)):-1,code:HS.queue?'':HS.code});
 function lobbyPush(){const m=lobbyObj();seats.forEach(s=>{if(s.kind==='remote')send(s,m)});renderLobby(m)}
 function renderSlots(m){const box=$('slots');box.textContent='';const mine=role==='host'?0:mySeat;
 for(let i=0;i<m.n;i++){const on=i<m.humans,d=document.createElement('div');d.className='slot '+(on?'on':'wait');const dot=document.createElement('i');if(on)dot.style.background=`var(--p${i})`;
-d.append(dot,document.createTextNode(on?`${NAMES[i]}: pemain ${i+1} sudah masuk${i===mine?' (kamu)':''}`:`${NAMES[i]}: menunggu pemain…`));box.append(d)}
+const p=(m.ps&&m.ps[i])||{},who=cleanName(p.n),av=okAv(p.a)?p.a:0;
+d.append(dot,document.createTextNode(on?`${AVATARS[av]} ${who?who+' · ':''}${NAMES[i]} · sudah masuk${i===mine?' (kamu)':''}`:`${NAMES[i]}: menunggu pemain…`));box.append(d)}
 $('lobcount').textContent=`${m.humans} dari ${m.n} pemain sudah masuk`;
 if(m.humans>lobPrev&&lobPrev>0){play('join');pop('+1 PEMAIN')}lobPrev=m.humans}
 function renderLobby(m){renderSlots(m);$('lobtitle').textContent=m.code?m.code:'Mencari lawan…';
@@ -257,13 +294,15 @@ $('lobinfo').textContent=(m.code&&role==='host'?'Salin kode, kirim ke pasanganmu
 $('bStart').hidden=!(role==='host'&&!HS.queue);$('bCopy').hidden=!(m.code&&role==='host')}
 
 /* ---------- tampilan ---------- */
-function show(name){if(name==='lobby')lobPrev=0;['menu','lobby','game'].forEach(k=>$(k).hidden=k!==name);document.body.classList.toggle('playing',name==='game');if(name!=='menu')keepAwake()}
+function show(name){if(name==='lobby')lobPrev=0;['menu','profile','lobby','game'].forEach(k=>$(k).hidden=k!==name);document.body.classList.toggle('playing',name==='game');if(name==='lobby'||name==='game')keepAwake()}
 async function keepAwake(){try{if(navigator.wakeLock&&document.visibilityState==='visible'&&(!wl||wl.released))wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function recon(){const p=net&&net.p;if(p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(phase!=='menu')keepAwake();recon()}});
 const say=t=>{$('netmsg').textContent=t||'';if(phase==='menu')$('menumsg').textContent=t||''};
 const me=()=>hot?-1:(role==='host'?0:mySeat);
-const label=i=>NAMES[i]+(info[i]&&info[i].bot?' (bot)':'')+(i===me()?' (kamu)':'');
+const pav=i=>info[i]&&okAv(info[i].a)?info[i].a:0;
+const nm=i=>cleanName(info[i]&&info[i].n)||NAMES[i];
+const label=i=>nm(i)+(info[i]&&info[i].bot?' (bot)':'')+(i===me()?' (kamu)':'');
 const ranked=()=>!hot&&info.some((x,j)=>j!==me()&&x&&!x.bot);
 const myTurn=()=>phase==='play'&&!!st&&st.win===null&&st.alive[st.turn]&&(role==='host'?seats[st.turn].kind==='local':st.turn===mySeat);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -283,16 +322,19 @@ st.w.forEach((w,n)=>{let k=0;if(drop&&drop.n===n)k=Math.max(0,1-(performance.now
 st.pos.forEach((p,i)=>{if(!st.alive[i])return;let x=P+p.c*S+S/2,y=T+p.r*S+S/2;const sl=slide[i];if(sl){const u=Math.min(1,(performance.now()-sl.t)/SDUR),e=1-u;x+=(sl.c-p.c)*S*e*e;y+=(sl.r-p.r)*S*e*e-Math.sin(u*Math.PI)*14}
  g.fillStyle='#0003';g.beginPath();g.ellipse(x,y+18,17,6,0,0,7);g.fill();
  if(st.turn===i&&st.win===null){g.strokeStyle=css('--fg');g.lineWidth=3;g.beginPath();g.arc(x,y,24,0,7);g.stroke()}
- const q=pose(i,x,y);g.save();g.translate(q.x,q.y);g.rotate(q.rot);g.scale(q.sc,q.sc);g.fillStyle=cols[i];g.beginPath();g.arc(0,0,21,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke();
-g.fillStyle='#fff';for(const ex of[-7,7]){g.beginPath();g.arc(ex,-6,5,0,7);g.fill()}g.fillStyle='#111';for(const ex of[-7,7]){g.beginPath();g.arc(ex,-7,2.5,0,7);g.fill()}
-g.fillStyle='#fff';g.font='bold 17px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(i+1,0,9);g.restore()});bubbles()}
+ const q=pose(i,x,y);g.save();g.translate(q.x,q.y);g.rotate(q.rot);g.scale(q.sc,q.sc);body(g,cols[i],i,pav(i));g.restore()});bubbles()}
+function body(c2,col,i,a){c2.fillStyle=col;c2.beginPath();c2.arc(0,0,21,0,7);c2.fill();c2.strokeStyle='#fff';c2.lineWidth=3;c2.stroke();
+if(a>0){c2.font='24px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui';c2.textAlign='center';c2.textBaseline='middle';c2.fillStyle='#000';c2.fillText(AVATARS[a],0,2);
+ c2.fillStyle='#000c';c2.beginPath();c2.arc(14,14,8,0,7);c2.fill();c2.fillStyle='#fff';c2.font='bold 11px system-ui';c2.fillText(i+1,14,15)}
+else{c2.fillStyle='#fff';for(const ex of[-7,7]){c2.beginPath();c2.arc(ex,-6,5,0,7);c2.fill()}c2.fillStyle='#111';for(const ex of[-7,7]){c2.beginPath();c2.arc(ex,-7,2.5,0,7);c2.fill()}
+ c2.fillStyle='#fff';c2.font='bold 17px system-ui';c2.textAlign='center';c2.textBaseline='middle';c2.fillText(i+1,0,9)}}
 function renderStatus(){if(!st)return;const el=$('status');
 if(st.win!==null){el.textContent=st.win===-1?'Seri.':`🏆 ${label(st.win)} menang${st.why==='forfeit'?' (lawan keluar)':''}!`;el.style.color=st.win>=0?`var(--p${st.win})`:''}
 else{const rem=Math.max(0,Math.ceil(((role==='host'?HS.dl:clientDl)-Date.now())/1000));el.textContent=`Giliran ${label(st.turn)} · ${rem} dtk`;el.style.color=`var(--p${st.turn})`}}
 function bar(){const b=$('bar'),rem=st.win!==null?0:clamp(((role==='host'?HS.dl:clientDl)-Date.now())/TURN,0,1);b.firstChild.style.width=rem*100+'%';b.classList.toggle('low',rem<.25)}
 function updateUI(){if(!st)return;const box=$('players');box.textContent='';
 st.pos.forEach((p,i)=>{const s=document.createElement('span');s.className='chip'+(st.alive[i]?'':' out')+(st.turn===i&&st.win===null?' on':'');const d=document.createElement('i');d.style.background=`var(--p${i})`;
- const inf=info[i]||{};s.append(d,document.createTextNode(`${i+1} ${label(i)} · ${st.left[i]} tembok`+(inf.bot?` · ★${inf.pts}`:'')+(inf.conn===false&&st.alive[i]?' · terputus':'')));box.append(s)});
+ const inf=info[i]||{};s.append(d,document.createTextNode(`${i+1} ${AVATARS[pav(i)]} ${label(i)} · ${st.left[i]} tembok`+(inf.bot?` · ★${inf.pts}`:'')+(inf.conn===false&&st.alive[i]?' · terputus':'')));box.append(s)});
 const over=st.win!==null,voted=st.rm.includes(role==='host'?0:mySeat);
 $('bRematch').hidden=!over||(role==='client'&&net&&net.over);$('bRematch').disabled=voted&&!hot;$('bRematch').textContent=voted&&!hot?'Menunggu pemain lain…':'Rematch';
 $('bLeave').textContent=over?'Menu':(Date.now()<leaveArm?'Ketuk lagi untuk menyerah':'Keluar');
@@ -306,11 +348,11 @@ if(fresh){effects();let n='';
  if(st.win!==null&&st.win>=0){const w=hot||st.win===me();play(w?'win':'lose');pop(w?'MENANG! 🎉':'KALAH 😭');if(w)confetti();buzz(w?[80,50,80,50,160]:200)}
  else if(st.win===-1)pop('SERI');
  else if(st.ev==='move')play('move');else if(st.ev==='small')play('small');else if(st.ev==='big'){play('big');pop('FAHHH! +'+st.far)}
- if(st.ev==='out')n=`${NAMES[st.evSeat]} keluar dari game.`;
- else if(st.auto)n=`Waktu ${NAMES[st.evSeat]} habis. Bot memainkan giliran.`;
+ if(st.ev==='out')n=`${nm(st.evSeat)} keluar dari game.`;
+ else if(st.auto)n=`Waktu ${nm(st.evSeat)} habis. Bot memainkan giliran.`;
  else if(st.ev==='start')n=`Game dimulai. Pemain pertama: ${label(st.first)}.`;
  say(n)}
-if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`)}}
+if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(!hot&&st.win>=0&&st.alive[me()]!==false)recordResult(st.win===me(),ranked());if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`)}}
 updateUI()}
 function act(a){if(role==='host')apply(st.turn,a,false);else try{net.c.send({t:'act',a})}catch(e){}}
 function boardPos(e){const b=cv.getBoundingClientRect();return{x:((e.clientX-b.left)*cv.width/b.width-P)/S,y:((e.clientY-b.top)*cv.height/b.height-P-TOP)/S}}
@@ -405,7 +447,7 @@ async function tryJoin(hostId,relay){const r=await mkPeer(undefined,relay);if(!r
 return new Promise(res=>{let done=false;const fin=(x,c,m,e)=>{if(done)return;done=true;clearTimeout(tm);if(x!=='ok')try{p.destroy()}catch(z){}res({r:x,p,c,m,e,via:relay?'relay':'langsung'})};
 const tm=setTimeout(()=>fin('slow'),relay?20000:(window.mqtt?P2PT:20000));p.on('error',e=>fin(e.type==='peer-unavailable'?'none':'err',null,null,e.type));
 const c=p.connect(hostId,{reliable:true,serialization:'json'});
-c.on('open',()=>c.send({t:'join',token,pts}));c.on('data',m=>{if(m&&m.t==='hi')fin('ok',c,m);else if(m&&m.t==='full')fin('full')});c.on('close',()=>fin('none'))})}
+c.on('open',()=>c.send({t:'join',token,pts,prof:{n:prof.n,a:prof.a}}));c.on('data',m=>{if(m&&m.t==='hi')fin('ok',c,m);else if(m&&m.t==='full')fin('full')});c.on('close',()=>fin('none'))})}
 function attach(x,hostId){const old=net;role='client';net={p:x.p,c:x.c,hostId,over:false,via:x.via,rc:null,warn:0};lastRxC=Date.now();lastPing=0;mySeat=x.m.seat;target=x.m.n;if(old&&old.p&&old.p!==x.p)try{old.p.destroy()}catch(e){}
 x.c.on('data',clientMsg);x.c.on('close',()=>clientLost(x.c));x.p.on('disconnected',()=>{try{x.p.reconnect()}catch(e){}});say(x.via==='relay'?'Tersambung lewat relay (jaringan memblokir sambungan langsung).':'');
 saveSess();if(phase!=='play'){phase='lobby';show('lobby');qCancel=false}}
@@ -422,7 +464,7 @@ async function clientLost(c){if(!net||net.c!==c||net.over||role!=='client'||phas
 while(role==='client'&&phase!=='menu'&&net&&net.c===c&&Date.now()-t0<DCWAIT){const x=await tryJoinAny(hostId,true);
  if(role!=='client'||phase==='menu'||!net||net.c!==c){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,hostId);say('Tersambung kembali.');return}if(x.r==='full')break;await sleep(2500)}
-if(role==='client'&&phase!=='menu'&&net&&net.c===c){net.over=true;say('Tidak bisa tersambung kembali. Kamu dianggap menyerah.');clearSess();if(st&&st.win===null&&ranked()){pts=Math.max(100,pts-15);savePts()}updateUI()}}
+if(role==='client'&&phase!=='menu'&&net&&net.c===c){net.over=true;say('Tidak bisa tersambung kembali. Kamu dianggap menyerah.');clearSess();if(st&&st.win===null){recordResult(false,ranked());if(ranked()){pts=Math.max(100,pts-15);savePts()}}updateUI()}}
 function forceReconnect(){const c=net&&net.c;if(!c)return;try{c.close()}catch(e){}clientLost(c)}
 const randCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:6},()=>A[rnd(32)]).join('')};
 async function createRoom(count){target=count;role='host';hot=false;qCancel=false;say('Menyiapkan room…');const code=randCode(),r=await mkPeer('bt-ldr-r-'+code.toLowerCase());
@@ -448,7 +490,7 @@ try{while(Date.now()-t0<MAX&&phase==='menu'&&my===joinSeq){const x=await tryJoin
  }
 finally{if(my===joinSeq){joining=false;$('bJoin').textContent='Gabung'}}}
 function queueHost(p,id){role='host';hot=false;if(p)hostSetup(p,id);seats=[localSeat()];HS.queue=true;HS.qEnd=Date.now()+QWAIT;HS.lastLeft=-1;HS.code='';phase='lobby';show('lobby');lobbyPush()}
-async function startQueue(count){target=count;role='host';hot=false;qCancel=false;phase='lobby';show('lobby');renderLobby({humans:1,n:count,left:Math.ceil(QWAIT/1000),code:''});$('bStart').hidden=true;
+async function startQueue(count){target=count;role='host';hot=false;qCancel=false;phase='lobby';show('lobby');renderLobby({humans:1,n:count,ps:[{n:prof.n,a:prof.a}],left:Math.ceil(QWAIT/1000),code:''});$('bStart').hidden=true;
 for(let round=0;round<2;round++)for(let k=1;k<=4;k++){if(qCancel)return;const id=`bt-ldr-q${count}-${k}`;let x=await tryJoinAny(id,false);if(qCancel){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,id);return}
  if(x.r==='err')return queueHost(null);
@@ -456,14 +498,14 @@ for(let round=0;round<2;round++)for(let k=1;k<=4;k++){if(qCancel)return;const id
   if(hp.p)return queueHost(hp.p,id);
   if(hp.err==='unavailable-id'){x=await tryJoinAny(id,false);if(x.r==='ok'){attach(x,id);return}}else return queueHost(null)}}
 queueHost(null)}
-function startLocal(h){hot=h;role='host';target=selN;seats=h?Array.from({length:selN},()=>localSeat()):[localSeat()];startGame()}
+function startLocal(h){hot=h;role='host';target=selN;seats=h?Array.from({length:selN},(_,i)=>i?{kind:'local',pts,prof:{n:'',a:0}}:localSeat()):[localSeat()];startGame()}
 function leaveNow(){qCancel=true;const old=net;if(old&&role==='client')clearSess();
 if(old){if(role==='client')try{old.c&&old.c.send({t:'bye'})}catch(e){}
  else seats.forEach(s=>{if(s.kind==='remote')send(s,{t:'end'})});
  setTimeout(()=>{try{old.p&&old.p.destroy()}catch(e){}try{old.m&&old.m.destroy()}catch(e){}},300)}
 net=null;seats=[];st=null;info=[];phase='menu';role='host';hot=false;HS.queue=false;lastKey='';show('menu');refreshMenu()}
 $('bLeave').onclick=()=>{const live=phase==='play'&&st&&st.win===null&&!hot&&!(net&&net.over);
-if(live){if(Date.now()>leaveArm){leaveArm=Date.now()+4000;updateUI();setTimeout(updateUI,4100);return}if(ranked()){pts=Math.max(100,pts-15);savePts()}}
+if(live){if(Date.now()>leaveArm){leaveArm=Date.now()+4000;updateUI();setTimeout(updateUI,4100);return}recordResult(false,ranked());if(ranked()){pts=Math.max(100,pts-15);savePts()}}
 leaveArm=0;leaveNow()};
 $('bCancel').onclick=leaveNow;
 $('bCopy').onclick=()=>{const code=$('lobtitle').textContent;const fb=()=>say('Salin kode secara manual: '+code);try{navigator.clipboard.writeText(code).then(()=>{$('bCopy').textContent='Tersalin';setTimeout(()=>$('bCopy').textContent='Salin kode',1500)},fb)}catch(e){fb()}};$('bStart').onclick=()=>{if(role==='host'&&phase==='lobby')startGame()};
@@ -476,7 +518,7 @@ if(r.r==='ok'){b.hidden=true;hot=false;attach(r,x.id);return}
 if(r.r==='full'){clearSess();b.hidden=true;return say('Game tadi sudah tidak bisa dimasuki lagi.')}
 say('Belum tersambung. Coba ketuk lagi.')}
 $('bResume').onclick=resume;
-function refreshMenu(){$('bResume').hidden=!loadSess();$('pts').textContent='Poinmu: '+pts;const s=CFG.size[selN];$('nhelp').textContent=`${selN} pemain · papan ${s[0]}×${s[1]} · ${CFG.walls[selN]} tembok per pemain`;
+function refreshMenu(){$('bResume').hidden=!loadSess();$('pts').textContent=`${AVATARS[prof.a]} ${prof.n||'Pemain'} · ★${pts} · Profil ›`;const s=CFG.size[selN];$('nhelp').textContent=`${selN} pemain · papan ${s[0]}×${s[1]} · ${CFG.walls[selN]} tembok per pemain`;
 [...$('nrow').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===selN));say('')}
 for(let k=2;k<=6;k++){const b=document.createElement('button');b.textContent=k+' pemain';b.dataset.n=k;b.onclick=()=>{selN=k;refreshMenu()};$('nrow').append(b)}
 
@@ -492,5 +534,21 @@ if(role==='client'&&net&&net.c&&!net.over&&!net.rc&&phase!=='menu'){
  if(now-lastPing>PING){lastPing=now;try{net.c.send({t:'ping'})}catch(e){}}
  if(now-lastRxC>STALEC)forceReconnect();else if(now-lastRxC>STALEC*.5&&!net.warn){net.warn=1;say('Sambungan tidak stabil…')}}
 if(phase==='play'&&st){renderStatus();bar()}},200);
+/* ---------- layar profil ---------- */
+function drawPreview(){const c=$('pv'),x=c.getContext('2d'),col=css('--p0')||'#e07a10';x.clearRect(0,0,c.width,c.height);x.save();x.translate(66,70);x.scale(2.6,2.6);body(x,col,0,prof.a);x.restore()}
+function renderProfile(){$('pshow').textContent=`${AVATARS[prof.a]} ${prof.n||'Pemain'}`;drawPreview();
+[...$('avgrid').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===prof.a));
+const st2=$('stats');st2.textContent='';const rate=stats.g?Math.round(stats.w*100/stats.g)+'%':'-';
+for(const[v,t]of[[pts,'Poin'],[stats.g,'Main'],[stats.w,'Menang'],[stats.l,'Kalah'],[rate,'Rasio menang'],[stats.b,'Menang beruntun terbaik'],[stats.s,'Beruntun sekarang'],[stats.og,'Lawan manusia'],[stats.ow,'Menang lawan manusia']]){
+ const d=document.createElement('div');d.className='stat';const b=document.createElement('b');b.textContent=v;const sp=document.createElement('span');sp.textContent=t;d.append(b,sp);st2.append(d)}}
+AVATARS.forEach((e,k)=>{const b=document.createElement('button');b.textContent=e;b.setAttribute('role','radio');b.setAttribute('aria-label',k?`Avatar ${e}`:'Wajah bawaan');b.title=k?'Avatar '+e:'Wajah bawaan';
+ b.onclick=()=>{prof.a=k;saveProf();renderProfile();refreshMenu()};$('avgrid').append(b)});
+$('pname').oninput=e=>{const v=cleanName(e.target.value);prof.n=v;saveProf();$('pshow').textContent=`${AVATARS[prof.a]} ${prof.n||'Pemain'}`;refreshMenu()};
+$('pname').onchange=e=>{e.target.value=prof.n};
+let resetArm=0;
+$('bResetStats').onclick=()=>{if(Date.now()>resetArm){resetArm=Date.now()+4000;$('bResetStats').textContent='Ketuk lagi untuk reset';setTimeout(()=>{$('bResetStats').textContent='Reset statistik';resetArm=0},4000);return}
+ stats={g:0,w:0,l:0,s:0,b:0,og:0,ow:0};saveStats();pts=1000;savePts();resetArm=0;$('bResetStats').textContent='Reset statistik';renderProfile();refreshMenu()};
+$('pts').onclick=()=>{if(phase!=='menu')return;$('pname').value=prof.n;renderProfile();show('profile')};
+$('bProfBack').onclick=()=>{show('menu');refreshMenu()};
 refreshMenu();
 </script></body></html>
