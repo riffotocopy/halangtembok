@@ -26,6 +26,12 @@ button:disabled{opacity:.5;cursor:default}
 .chip.on{outline:2px solid var(--fg)}.chip.out{opacity:.45;text-decoration:line-through}
 canvas{width:100%;align-self:center;touch-action:manipulation}canvas.aim{touch-action:none}
 #pop{position:fixed;left:0;right:0;top:40%;text-align:center;font:900 52px Impact,system-ui;color:#fff;-webkit-text-stroke:2px #000;pointer-events:none;transform:rotate(-8deg)}
+#lobcount{font-size:18px;font-weight:700}
+#slots{display:flex;flex-direction:column;gap:6px}
+.slot{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--board)}
+.slot i{width:14px;height:14px;border-radius:50%;flex:none;background:var(--line)}
+.slot.wait{border-style:dashed;opacity:.65}
+.slot.on{border-color:var(--fg)}
 #lobtitle{user-select:all;font-size:28px;font-weight:800;letter-spacing:.12em;margin:0}
 p{margin:0;font-size:13px;line-height:1.5}
 .msg{min-height:1.5em;font-weight:600}
@@ -51,6 +57,8 @@ input[type=file]{max-width:100%;font:inherit;font-size:13px}
 
 <section id="lobby" hidden>
  <p id="lobtitle"></p>
+ <p id="lobcount" aria-live="polite"></p>
+ <div id="slots"></div>
  <p id="lobinfo" aria-live="polite"></p>
  <div class="row"><button id="bCopy">Salin kode</button><button id="bStart">Mulai sekarang</button><button id="bCancel">Batal</button></div>
 </section>
@@ -73,7 +81,7 @@ input[type=file]{max-width:100%;font:inherit;font-size:13px}
 
 <script>
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=k=>Math.random()*k|0;
-let TURN=20000,QWAIT=40000,DCWAIT=60000,BOTMIN=600,P2PT=10000,LIVE=25000,RACK=9000,PING=3000,STALEC=9000,STALEH=12000,lastPing=0,lastRxC=0;
+let lobPrev=0,TURN=20000,QWAIT=40000,DCWAIT=60000,BOTMIN=600,P2PT=10000,LIVE=25000,RACK=9000,PING=3000,STALEC=9000,STALEH=12000,lastPing=0,lastRxC=0;
 const CFG={walls:{2:12,3:10,4:9,5:8,6:7},size:{2:[9,13],3:[9,9],4:[11,11],5:[13,13],6:[13,13]}};
 const NAMES=['Oranye','Hijau','Biru','Pink','Ungu','Kuning'];
 const S=60,P=12,TOP=30,cv=$('cv'),g=cv.getContext('2d');
@@ -106,6 +114,7 @@ function pick(key,list){let i;do i=rnd(list.length);while(list.length>1&&i===las
 function pop(text){const e=$('pop');e.textContent=text;e.hidden=false;clearTimeout(popT);popT=setTimeout(()=>e.hidden=true,1100)}
 function play(kind){if(!soundOn)return;try{audio();
 if(kind==='move')return void tone('triangle',300+Math.random()*350,700+Math.random()*300,.08,.15);
+if(kind==='join'){tone('sine',660,990,.15,.3);tone('sine',990,1320,.2,.3,.15);return}
 if(kind==='big'&&own.length){const s=ac.createBufferSource();s.buffer=pick('own',own);s.connect(out);s.start();return}
 pick(kind,{small,big,lose,win}[kind])()}catch(e){}}
 $('mute').onclick=()=>{soundOn=!soundOn;$('mute').setAttribute('aria-pressed',soundOn);$('mute').textContent='Suara: '+(soundOn?'nyala':'mati');if(ac)soundOn?ac.resume():ac.suspend()};
@@ -202,12 +211,17 @@ if(p){on(p);p.on('disconnected',()=>{setTimeout(recon,1500)});p.on('error',()=>{
 if(window.mqtt&&net.hostId){const m=new MPeer(net.hostId);net.m=m;on(m);m.on('error',()=>{})}}
 const lobbyObj=()=>({t:'lobby',humans:seats.length,n:target,left:HS.queue?Math.max(0,Math.ceil((HS.qEnd-Date.now())/1000)):-1,code:HS.queue?'':HS.code});
 function lobbyPush(){const m=lobbyObj();seats.forEach(s=>{if(s.kind==='remote')send(s,m)});renderLobby(m)}
-function renderLobby(m){$('lobtitle').textContent=m.code?m.code:'Mencari lawan…';
+function renderSlots(m){const box=$('slots');box.textContent='';const mine=role==='host'?0:mySeat;
+for(let i=0;i<m.n;i++){const on=i<m.humans,d=document.createElement('div');d.className='slot '+(on?'on':'wait');const dot=document.createElement('i');if(on)dot.style.background=`var(--p${i})`;
+d.append(dot,document.createTextNode(on?`${NAMES[i]}: pemain ${i+1} sudah masuk${i===mine?' (kamu)':''}`:`${NAMES[i]}: menunggu pemain…`));box.append(d)}
+$('lobcount').textContent=`${m.humans} dari ${m.n} pemain sudah masuk`;
+if(m.humans>lobPrev&&lobPrev>0){play('join');pop('+1 PEMAIN')}lobPrev=m.humans}
+function renderLobby(m){renderSlots(m);$('lobtitle').textContent=m.code?m.code:'Mencari lawan…';
 $('lobinfo').textContent=(m.code&&role==='host'?'Salin kode, kirim ke pasanganmu, lalu cepat kembali ke halaman ini dan tunggu dia Gabung. Jangan tutup halaman ini. ':'')+`Pemain masuk: ${m.humans} dari ${m.n}. `+(m.left>=0?`Slot kosong diisi bot dalam ${m.left} detik.`:'Slot kosong diisi bot saat dimulai.');
 $('bStart').hidden=!(role==='host'&&!HS.queue);$('bCopy').hidden=!(m.code&&role==='host')}
 
 /* ---------- tampilan ---------- */
-function show(name){['menu','lobby','game'].forEach(k=>$(k).hidden=k!==name);if(name!=='menu')keepAwake()}
+function show(name){if(name==='lobby')lobPrev=0;['menu','lobby','game'].forEach(k=>$(k).hidden=k!==name);if(name!=='menu')keepAwake()}
 async function keepAwake(){try{if(navigator.wakeLock&&document.visibilityState==='visible'&&(!wl||wl.released))wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function recon(){const p=net&&net.p;if(p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(phase!=='menu')keepAwake();recon()}});
