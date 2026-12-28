@@ -358,7 +358,7 @@ const label=i=>nm(i)+(info[i]&&info[i].bot?' (bot)':'')+(i===me()?' (kamu)':'');
 const ranked=()=>!hot&&info.some((x,j)=>j!==me()&&x&&!x.bot);
 const myTurn=()=>phase==='play'&&!!st&&st.win===null&&st.alive[st.turn]&&(role==='host'?seats[st.turn].kind==='local':st.turn===mySeat);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-let LW=0,LH=0;const DPR=()=>Math.min(3,Math.max(2,devicePixelRatio||1));
+let LW=0,LH=0;const DPR=()=>1.5;
 function setDims(){LW=st.W*S+2*P;LH=st.H*S+2*P+TOP;const k=DPR();if(cv.width!==Math.round(LW*k)||cv.height!==Math.round(LH*k)){cv.width=Math.round(LW*k);cv.height=Math.round(LH*k)}CW=st.W;CH=st.H;fit()}
 function fit(){cv.style.maxWidth=Math.max(240,(innerHeight-340)*cv.width/cv.height)+'px'}
 addEventListener('resize',fit);
