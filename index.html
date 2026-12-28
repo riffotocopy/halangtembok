@@ -358,12 +358,13 @@ const label=i=>nm(i)+(info[i]&&info[i].bot?' (bot)':'')+(i===me()?' (kamu)':'');
 const ranked=()=>!hot&&info.some((x,j)=>j!==me()&&x&&!x.bot);
 const myTurn=()=>phase==='play'&&!!st&&st.win===null&&st.alive[st.turn]&&(role==='host'?seats[st.turn].kind==='local':st.turn===mySeat);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function setDims(){if(cv.width!==st.W*S+2*P||cv.height!==st.H*S+2*P+TOP){cv.width=st.W*S+2*P;cv.height=st.H*S+2*P+TOP}CW=st.W;CH=st.H;fit()}
+let LW=0,LH=0;const DPR=()=>Math.min(3,Math.max(2,devicePixelRatio||1));
+function setDims(){LW=st.W*S+2*P;LH=st.H*S+2*P+TOP;const k=DPR();if(cv.width!==Math.round(LW*k)||cv.height!==Math.round(LH*k)){cv.width=Math.round(LW*k);cv.height=Math.round(LH*k)}CW=st.W;CH=st.H;fit()}
 function fit(){cv.style.maxWidth=Math.max(240,(innerHeight-340)*cv.width/cv.height)+'px'}
 addEventListener('resize',fit);
 function seg(w,col,al){g.globalAlpha=al;g.strokeStyle=col;g.lineWidth=10;g.lineCap='round';g.beginPath();const x=P+w.x*S,y=P+TOP+w.y*S;g.moveTo(x+(w.h?6:0),y+(w.h?0:6));g.lineTo(x+(w.h?2*S-6:0),y+(w.h?0:2*S-6));g.stroke();g.globalAlpha=1}
-function draw(){if(!st||phase!=='play')return;const cols=st.pos.map((_,i)=>css('--p'+i)),T=P+TOP;g.clearRect(0,0,cv.width,cv.height);
-g.fillStyle=css('--goal');g.font='bold 20px system-ui';g.textAlign='center';g.textBaseline='alphabetic';g.fillText('🏁 FINISH',cv.width/2,24);
+function draw(){if(!st||phase!=='play')return;const cols=st.pos.map((_,i)=>css('--p'+i)),T=P+TOP;g.setTransform(cv.width/LW,0,0,cv.height/LH,0,0);g.imageSmoothingQuality='high';g.clearRect(0,0,LW,LH);
+g.fillStyle=css('--goal');g.font='bold 20px system-ui';g.textAlign='center';g.textBaseline='alphabetic';g.fillText('🏁 FINISH',LW/2,24);
 for(let c=0;c<CW;c++)for(let r=0;r<CH;r++){g.fillStyle=css((c+r)%2?'--tile2':'--tile');g.fillRect(P+c*S,T+r*S,S,S)}
 for(let c=0;c<CW;c++)for(let k=0;k<2;k++){g.fillStyle=(c+k)%2?'#fff':'#222';g.globalAlpha=.3;g.fillRect(P+c*S,T+k*10,S,10)}g.globalAlpha=1;
 g.strokeStyle=css('--line');g.lineWidth=2;g.strokeRect(P,T,CW*S,CH*S);
@@ -414,7 +415,7 @@ if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(!hot&&st.win>=0&&st.a
 if(fresh&&st.win!==null&&st.win>=0){const gn=st.gen,note=gainNote;updateUI();clearTimeout(vicT);vicT=setTimeout(()=>{if(phase==='play'&&st&&st.gen===gn&&st.win!==null)showVictory(note)},700)}
 updateUI()}
 function act(a){if(role==='host')apply(st.turn,a,false);else try{net.c.send({t:'act',a})}catch(e){}}
-function boardPos(e){const b=cv.getBoundingClientRect();return{x:((e.clientX-b.left)*cv.width/b.width-P)/S,y:((e.clientY-b.top)*cv.height/b.height-P-TOP)/S}}
+function boardPos(e){const b=cv.getBoundingClientRect();return{x:((e.clientX-b.left)*LW/b.width-P)/S,y:((e.clientY-b.top)*LH/b.height-P-TOP)/S}}
 /* tembok selebar 2 kotak, titik tengahnya mengikuti jari */
 function aim(e){const{x,y}=boardPos(e),h=mode==='h';const w=h?{h,x:clamp(Math.round(x-1),0,CW-2),y:clamp(Math.round(y),1,CH-1)}:{h,x:clamp(Math.round(x),1,CW-1),y:clamp(Math.round(y-1),0,CH-2)};
 w.bad=!legal(w);ghost=w;say(w.bad?'Tembok tidak bisa dipasang di situ.':'');wallButtons();draw()}
@@ -458,7 +459,7 @@ GAYA.forEach(([e,t],k)=>{const b=document.createElement('button');b.textContent=
 function pose(i,x,y){const a=anim[i];if(!a)return{x,y,rot:0,sc:1};const u=(performance.now()-a.t)/GDUR,m=GAYA[a.k][2],w=Math.sin(u*Math.PI*8);
 return{x:x+(m==='dance'?w*12:m==='shake'?Math.sin(u*Math.PI*24)*7:0),y:y-(m==='jump'?Math.abs(w)*18:0),rot:m==='spin'?u*Math.PI*6:m==='dance'?w*.5:0,sc:m==='big'?1+Math.sin(u*Math.PI)*.7:1}}
 function bubbles(){for(const i in anim){const p=st.pos[i];if(!p)continue;const[e,t]=GAYA[anim[i].k],text=e+' '+t;g.font='bold 22px system-ui';g.textAlign='center';g.textBaseline='middle';
-const w=g.measureText(text).width+20,x=clamp(P+p.c*S+S/2,w/2+2,cv.width-w/2-2),top=P+TOP+p.r*S,y=top<50?top+S+18:top-14;
+const w=g.measureText(text).width+20,x=clamp(P+p.c*S+S/2,w/2+2,LW-w/2-2),top=P+TOP+p.r*S,y=top<50?top+S+18:top-14;
 g.fillStyle=css('--fg');g.fillRect(x-w/2,y-17,w,34);g.fillStyle=css('--board');g.fillText(text,x,y+1)}}
 
 /* ---------- relay cadangan (MQTT publik) ---------- */
