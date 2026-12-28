@@ -81,6 +81,23 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
 #stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .stat{background:var(--board);border-radius:14px;padding:10px 4px;text-align:center;box-shadow:0 3px 0 var(--shadow)}
 .stat b{display:block;font-size:22px}.stat span{font-size:12px;opacity:.75}
+
+/* ---------- layar kemenangan ---------- */
+#vic{position:fixed;inset:0;z-index:3;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;padding:16px;color:#fff;text-align:center;background:radial-gradient(circle at 50% 40%,#24488f,#0a1030 70%);animation:fadein .3s}
+#vic.lose{background:radial-gradient(circle at 50% 40%,#4a4f5c,#0d0f14 70%)}
+#vrays{position:fixed;left:50%;top:42%;width:160vmax;height:160vmax;margin:-80vmax;background:repeating-conic-gradient(#ffd76a22 0 8deg,transparent 8deg 24deg);border-radius:50%;pointer-events:none;animation:spin 24s linear infinite}
+#vic.lose #vrays{display:none}
+#vic>:not(#vrays){position:relative;flex:none}
+#vtitle{margin:0;font:900 clamp(46px,15vw,72px) Fredoka,Impact,sans-serif;letter-spacing:.06em;color:#ffd45c;text-shadow:0 4px 0 #8a4b00,0 0 24px #ffb30099;animation:slam .5s cubic-bezier(.2,1.8,.4,1) both}
+#vic.lose #vtitle{color:#c4cad6;text-shadow:0 4px 0 #3a3f4a}
+#vart{animation:rise .6s .2s cubic-bezier(.2,1.6,.4,1) both}#vart .av{filter:drop-shadow(0 0 22px #ffd45c88)}#vart .avn{font-weight:800}#vic.lose #vart .av{filter:grayscale(.35)}
+#vothers{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:12px;opacity:.85}#vothers div{display:flex;flex-direction:column;align-items:center}
+#vname{font-size:20px;font-weight:700}#vrank{font-size:17px;font-weight:700;padding:4px 18px;border-radius:999px;background:#0006}
+#vstars{font-size:30px;color:#ffd45c;letter-spacing:6px}#vstars span{display:inline-block;animation:slam .4s both}
+#vpts{min-height:1.4em;font-weight:600}
+#vic .row{width:min(300px,100%)}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadein{from{opacity:0}}
+@keyframes slam{from{transform:scale(3);opacity:0}}@keyframes rise{from{transform:translateY(60px) scale(.5);opacity:0}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -140,6 +157,10 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
 <div class="row"><button id="mute" aria-pressed="true">Suara: nyala</button><button id="test">Tes FAHH</button></div>
 <p><label for="own">Pakai file suara meme sendiri untuk momen jalur jauh (bisa pilih beberapa, hilang kalau halaman dimuat ulang):</label><br><input id="own" type="file" accept="audio/*" multiple></p>
 </details>
+</div>
+<div id="vic" role="dialog" aria-modal="true" aria-labelledby="vtitle" hidden><div id="vrays"></div>
+ <h2 id="vtitle"></h2><div id="vart"></div><div id="vname"></div><div id="vrank"></div><div id="vstars" aria-hidden="true"></div><div id="vothers"></div><div id="vpts"></div>
+ <div class="row"><button id="vAgain">Rematch</button><button id="vClose">Lihat papan</button></div>
 </div>
 <div id="pop" aria-live="polite" hidden></div>
 </main>
@@ -313,6 +334,17 @@ function renderLobby(m){renderSlots(m);$('lobtitle').textContent=m.code?m.code:'
 $('lobinfo').textContent=(m.code&&role==='host'?'Salin kode, kirim ke pasanganmu, lalu cepat kembali ke halaman ini dan tunggu dia Gabung. Jangan tutup halaman ini. ':'')+`Pemain masuk: ${m.humans} dari ${m.n}. `+(m.left>=0?`Slot kosong diisi bot dalam ${m.left} detik.`:'Slot kosong diisi bot saat dimulai.');
 $('bStart').hidden=!(role==='host'&&!HS.queue);$('bCopy').hidden=!(m.code&&role==='host')}
 
+/* ---------- layar menang ---------- */
+let vicT=0;
+function hideVictory(){clearTimeout(vicT);$('vic').hidden=true}
+function showVictory(note){const w=st.win,mine=hot||w===me(),lv=i=>(info[i]&&info[i].lv)||1,ri=rankIdx(lv(w)),px=Math.round(Math.min(270,innerWidth*.74,innerHeight*.36));
+$('vic').classList.toggle('lose',!mine);$('vtitle').textContent=mine?'VICTORY':'DEFEAT';$('vart').textContent='';$('vart').append(avEl(pav(w),lv(w),px,w+1));
+$('vname').textContent=label(w);$('vrank').textContent=`${RANKS[ri].n} · Lv ${lv(w)}`;
+$('vstars').innerHTML=Array.from({length:ri+1},(_,k)=>`<span style="animation-delay:${.7+k*.15}s">★</span>`).join('');
+const o=$('vothers');o.textContent='';st.pos.forEach((p,i)=>{if(i===w)return;const d=document.createElement('div');d.append(avEl(pav(i),lv(i),58,i+1),document.createTextNode(label(i)));o.append(d)});
+$('vpts').textContent=note;$('vAgain').hidden=$('bRematch').hidden;$('vic').hidden=false;if(mine)confetti();$('vClose').focus()}
+$('vClose').onclick=hideVictory;$('vAgain').onclick=()=>{hideVictory();$('bRematch').onclick()};
+
 /* ---------- tampilan ---------- */
 function show(name){if(name==='lobby')lobPrev=0;['menu','profile','lobby','game'].forEach(k=>$(k).hidden=k!==name);document.body.classList.toggle('playing',name==='game');if(name==='lobby'||name==='game')keepAwake()}
 async function keepAwake(){try{if(navigator.wakeLock&&document.visibilityState==='visible'&&(!wl||wl.released))wl=await navigator.wakeLock.request('screen')}catch(e){}}
@@ -368,15 +400,18 @@ function setMode(m){mode=m;ghost=null;wallButtons();draw()}
 function onState(){setDims();const key=st.gen+':'+st.seq,fresh=key!==lastKey;lastKey=key;
 if(phase!=='play'){phase='play';show('game')}
 if(fresh){ghost=null;if(st.ev==='start')for(const i in anim)delete anim[i];if(st.ev==='start')mode='move'}
+if(st.win===null)hideVictory();
 if(fresh){effects();let n='';
- if(st.win!==null&&st.win>=0){const w=hot||st.win===me();play(w?'win':'lose');pop(w?'MENANG! 🎉':'KALAH 😭');if(w)confetti();buzz(w?[80,50,80,50,160]:200)}
+ if(st.win!==null&&st.win>=0){const w=hot||st.win===me();play(w?'win':'lose');$('pop').hidden=true;buzz(w?[80,50,80,50,160]:200)}
  else if(st.win===-1)pop('SERI');
  else if(st.ev==='move')play('move');else if(st.ev==='small')play('small');else if(st.ev==='big'){play('big');pop('FAHHH! +'+st.far)}
  if(st.ev==='out')n=`${nm(st.evSeat)} keluar dari game.`;
  else if(st.auto)n=`Waktu ${nm(st.evSeat)} habis. Bot memainkan giliran.`;
  else if(st.ev==='start')n=`Game dimulai. Pemain pertama: ${label(st.first)}.`;
  say(n)}
-if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(!hot&&st.win>=0&&st.alive[me()]!==false){const r=recordResult(st.win===me(),ranked());setTimeout(()=>{pop(r.up?`LEVEL UP! Lv ${myLv()}`:`+${r.gain} XP`)},1400)}if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`)}}
+let gainNote='';
+if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(!hot&&st.win>=0&&st.alive[me()]!==false){const r=recordResult(st.win===me(),ranked());gainNote=r.up?`LEVEL UP! Lv ${myLv()}`:`+${r.gain} XP`}if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`);gainNote+=` · Poin ${o} → ${pts}`}}
+if(fresh&&st.win!==null&&st.win>=0){const gn=st.gen,note=gainNote;updateUI();clearTimeout(vicT);vicT=setTimeout(()=>{if(phase==='play'&&st&&st.gen===gn&&st.win!==null)showVictory(note)},700)}
 updateUI()}
 function act(a){if(role==='host')apply(st.turn,a,false);else try{net.c.send({t:'act',a})}catch(e){}}
 function boardPos(e){const b=cv.getBoundingClientRect();return{x:((e.clientX-b.left)*cv.width/b.width-P)/S,y:((e.clientY-b.top)*cv.height/b.height-P-TOP)/S}}
@@ -523,7 +558,7 @@ for(let round=0;round<2;round++)for(let k=1;k<=4;k++){if(qCancel)return;const id
   if(hp.err==='unavailable-id'){x=await tryJoinAny(id,false);if(x.r==='ok'){attach(x,id);return}}else return queueHost(null)}}
 queueHost(null)}
 function startLocal(h){hot=h;role='host';target=selN;seats=h?Array.from({length:selN},(_,i)=>i?{kind:'local',pts,prof:{n:'',a:0,lv:1}}:localSeat()):[localSeat()];startGame()}
-function leaveNow(){qCancel=true;const old=net;if(old&&role==='client')clearSess();
+function leaveNow(){hideVictory();qCancel=true;const old=net;if(old&&role==='client')clearSess();
 if(old){if(role==='client')try{old.c&&old.c.send({t:'bye'})}catch(e){}
  else seats.forEach(s=>{if(s.kind==='remote')send(s,{t:'end'})});
  setTimeout(()=>{try{old.p&&old.p.destroy()}catch(e){}try{old.m&&old.m.destroy()}catch(e){}},300)}
