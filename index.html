@@ -148,8 +148,8 @@ let HS={dl:0,botAt:0,queue:false,qEnd:0,code:'',lastLeft:-1},clientDl=0,scored=0
 try{pts=+localStorage.getItem('bt_pts')||1000}catch(e){}
 const savePts=()=>{try{localStorage.setItem('bt_pts',pts)}catch(e){}};
 /* ---------- profil & statistik ---------- */
-const AVATARS=['🙂','😎','🤠','🥳','😺','🐶','🐼','🦊','🐸','🐵','🦁','🐯','🐧','🐙','🦄','🐲','👻','🤖','👽','🎃','🚀','⚡','🔥','⭐'];
-const AVNAMES=['Wajah bawaan'];
+const AVATARS=['👷','😎','🤠','🥳','😺','🐶','🐼','🦊','🐸','🐵','🦁','🐯','🐧','🐙','🦄','🐲','👻','🤖','👽','🎃','🚀','⚡','🔥','⭐'];
+
 const BOTNAMES=['Bimo','Rani','Doni','Sari','Joko','Tika','Fajar','Nina','Budi','Maya','Dewi','Rizky'];
 const cleanName=v=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>&"'`]/g,'').replace(/\s+/g,' ').trim().slice(0,12);
 const okAv=a=>Number.isInteger(a)&&a>=0&&a<AVATARS.length;
@@ -322,8 +322,13 @@ st.w.forEach((w,n)=>{let k=0;if(drop&&drop.n===n)k=Math.max(0,1-(performance.now
 st.pos.forEach((p,i)=>{if(!st.alive[i])return;let x=P+p.c*S+S/2,y=T+p.r*S+S/2;const sl=slide[i];if(sl){const u=Math.min(1,(performance.now()-sl.t)/SDUR),e=1-u;x+=(sl.c-p.c)*S*e*e;y+=(sl.r-p.r)*S*e*e-Math.sin(u*Math.PI)*14}
  g.fillStyle='#0003';g.beginPath();g.ellipse(x,y+18,17,6,0,0,7);g.fill();
  if(st.turn===i&&st.win===null){g.strokeStyle=css('--fg');g.lineWidth=3;g.beginPath();g.arc(x,y,24,0,7);g.stroke()}
- const q=pose(i,x,y);g.save();g.translate(q.x,q.y);g.rotate(q.rot);g.scale(q.sc,q.sc);body(g,cols[i],i,pav(i));g.restore()});bubbles()}
-function body(c2,col,i,a){c2.fillStyle=col;c2.beginPath();c2.arc(0,0,21,0,7);c2.fill();c2.strokeStyle='#fff';c2.lineWidth=3;c2.stroke();
+ const q=pose(i,x,y);g.save();g.translate(q.x,q.y);g.rotate(q.rot);g.scale(q.sc,q.sc);body(g,cols[i],i,pav(i),st.turn===i&&st.win===null||st.win===i);g.restore()});bubbles()}
+const MAN=['mandor_diam.png','mandor_lambai.png'].map(f=>{const im=new Image();im.onload=()=>{try{draw();drawPreview()}catch(e){}};im.src=f;return im});
+function body(c2,col,i,a,wv){if(a===0){const im=MAN[wv?1:0];
+ c2.fillStyle=col;c2.beginPath();c2.ellipse(0,14,19,7,0,0,7);c2.fill();c2.strokeStyle='#fff';c2.lineWidth=2.5;c2.stroke();
+ if(im.complete&&im.naturalWidth){const h=48,w=h*im.naturalWidth/im.naturalHeight;c2.drawImage(im,-w/2,14-h,w,h)}
+ c2.fillStyle=col;c2.beginPath();c2.arc(15,-14,8.5,0,7);c2.fill();c2.strokeStyle='#fff';c2.lineWidth=2;c2.stroke();c2.fillStyle='#fff';c2.font='bold 11px system-ui';c2.textAlign='center';c2.textBaseline='middle';c2.fillText(i+1,15,-13.5);return}
+c2.fillStyle=col;c2.beginPath();c2.arc(0,0,21,0,7);c2.fill();c2.strokeStyle='#fff';c2.lineWidth=3;c2.stroke();
 if(a>0){c2.font='24px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui';c2.textAlign='center';c2.textBaseline='middle';c2.fillStyle='#000';c2.fillText(AVATARS[a],0,2);
  c2.fillStyle='#000c';c2.beginPath();c2.arc(14,14,8,0,7);c2.fill();c2.fillStyle='#fff';c2.font='bold 11px system-ui';c2.fillText(i+1,14,15)}
 else{c2.fillStyle='#fff';for(const ex of[-7,7]){c2.beginPath();c2.arc(ex,-6,5,0,7);c2.fill()}c2.fillStyle='#111';for(const ex of[-7,7]){c2.beginPath();c2.arc(ex,-7,2.5,0,7);c2.fill()}
@@ -535,19 +540,20 @@ if(role==='client'&&net&&net.c&&!net.over&&!net.rc&&phase!=='menu'){
  if(now-lastRxC>STALEC)forceReconnect();else if(now-lastRxC>STALEC*.5&&!net.warn){net.warn=1;say('Sambungan tidak stabil…')}}
 if(phase==='play'&&st){renderStatus();bar()}},200);
 /* ---------- layar profil ---------- */
-function drawPreview(){const c=$('pv'),x=c.getContext('2d'),col=css('--p0')||'#e07a10';x.clearRect(0,0,c.width,c.height);x.save();x.translate(66,70);x.scale(2.6,2.6);body(x,col,0,prof.a);x.restore()}
+let wavePv=0;function drawPreview(){const c=$('pv'),x=c.getContext('2d'),col=css('--p0')||'#e07a10';x.clearRect(0,0,c.width,c.height);x.save();x.translate(66,66);x.scale(2.2,2.2);body(x,col,0,prof.a,wavePv);x.restore()}
 function renderProfile(){$('pshow').textContent=`${AVATARS[prof.a]} ${prof.n||'Pemain'}`;drawPreview();
 [...$('avgrid').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===prof.a));
 const st2=$('stats');st2.textContent='';const rate=stats.g?Math.round(stats.w*100/stats.g)+'%':'-';
 for(const[v,t]of[[pts,'Poin'],[stats.g,'Main'],[stats.w,'Menang'],[stats.l,'Kalah'],[rate,'Rasio menang'],[stats.b,'Menang beruntun terbaik'],[stats.s,'Beruntun sekarang'],[stats.og,'Lawan manusia'],[stats.ow,'Menang lawan manusia']]){
  const d=document.createElement('div');d.className='stat';const b=document.createElement('b');b.textContent=v;const sp=document.createElement('span');sp.textContent=t;d.append(b,sp);st2.append(d)}}
-AVATARS.forEach((e,k)=>{const b=document.createElement('button');b.textContent=e;b.setAttribute('role','radio');b.setAttribute('aria-label',k?`Avatar ${e}`:'Wajah bawaan');b.title=k?'Avatar '+e:'Wajah bawaan';
+AVATARS.forEach((e,k)=>{const b=document.createElement('button');b.textContent=e;b.setAttribute('role','radio');b.setAttribute('aria-label',k?`Avatar ${e}`:'Mandor');b.title=k?'Avatar '+e:'Mandor';
  b.onclick=()=>{prof.a=k;saveProf();renderProfile();refreshMenu()};$('avgrid').append(b)});
 $('pname').oninput=e=>{const v=cleanName(e.target.value);prof.n=v;saveProf();$('pshow').textContent=`${AVATARS[prof.a]} ${prof.n||'Pemain'}`;refreshMenu()};
 $('pname').onchange=e=>{e.target.value=prof.n};
 let resetArm=0;
 $('bResetStats').onclick=()=>{if(Date.now()>resetArm){resetArm=Date.now()+4000;$('bResetStats').textContent='Ketuk lagi untuk reset';setTimeout(()=>{$('bResetStats').textContent='Reset statistik';resetArm=0},4000);return}
  stats={g:0,w:0,l:0,s:0,b:0,og:0,ow:0};saveStats();pts=1000;savePts();resetArm=0;$('bResetStats').textContent='Reset statistik';renderProfile();refreshMenu()};
+$('pv').onclick=()=>{wavePv^=1;drawPreview()};
 $('pts').onclick=()=>{if(phase!=='menu')return;$('pname').value=prof.n;renderProfile();show('profile')};
 $('bProfBack').onclick=()=>{show('menu');refreshMenu()};
 refreshMenu();
