@@ -183,7 +183,7 @@ const CHARS=[{n:'Arif',f:'aset/karakter_arif.webp'},{n:'Sari',f:'aset/karakter_s
 const RANKS=[{n:'Perintis',min:0,f:'aset/frame_1_perintis.webp',nx:0.5,ny:0.74,x:.494,y:.447},{n:'Penyusun',min:11,f:'aset/frame_2_penyusun.webp',nx:0.5,ny:0.79,x:.494,y:.488},{n:'Arsitek',min:36,f:'aset/frame_3_arsitek.webp',nx:0.48,ny:0.785,x:.488,y:.475},{n:'Benteng',min:66,f:'aset/frame_4_benteng.webp',nx:0.49,ny:0.79,x:.49,y:.486},{n:'Mahakarya',min:96,f:'aset/frame_5_mahakarya.webp',nx:0.485,ny:0.76,x:.49,y:.475}];
 const rankIdx=p=>{let k=0;RANKS.forEach((r,j)=>{if(p>=r.min)k=j});return k};
 function avEl(a,p,px,num){const r=RANKS[rankIdx(+p||0)],c=CHARS[okAv(a)?a:0],w=document.createElement('span');w.className='av';w.style.width=w.style.height=px+'px';
- const d=px*.5,im=document.createElement('img');im.src=c.f;im.alt='';im.className='avp';im.style.cssText=`width:${d}px;height:${d}px;left:${r.x*px-d/2}px;top:${r.y*px-d/2}px`;
+ const d=px*.565,im=document.createElement('img');im.src=c.f;im.alt='';im.className='avp';im.style.cssText=`width:${d}px;height:${d}px;left:${r.x*px-d/2}px;top:${r.y*px-d/2}px`;
  const fr=document.createElement('img');fr.src=r.f;fr.alt=r.n;fr.className='avf';w.append(im,fr);if(num){const t=document.createElement('b');t.className='avn';t.textContent=num;t.style.cssText=`left:${r.nx*px}px;top:${r.ny*px}px;font-size:${Math.max(9,px*.2)}px`;w.append(t)}return w}
 
 const BOTNAMES=['Bimo','Rani','Doni','Sari','Joko','Tika','Fajar','Nina','Budi','Maya','Dewi','Rizky'];
@@ -337,7 +337,7 @@ $('bStart').hidden=!(role==='host'&&!HS.queue);$('bCopy').hidden=!(m.code&&role=
 /* ---------- layar menang ---------- */
 let vicT=0;
 function hideVictory(){clearTimeout(vicT);$('vic').hidden=true}
-function showVictory(note){const w=st.win,mine=hot||w===me(),lv=i=>(info[i]&&info[i].lv)||1,ri=rankIdx(lv(w)),px=Math.round(Math.min(270,innerWidth*.74,innerHeight*.36));
+function showVictory(note){const w=st.win,mine=hot||w===me(),lv=i=>(info[i]&&info[i].lv)||1,ri=rankIdx(lv(w)),px=Math.round(Math.min(220,innerWidth*.66,innerHeight*.34));
 $('vic').classList.toggle('lose',!mine);$('vtitle').textContent=mine?'VICTORY':'DEFEAT';$('vart').textContent='';$('vart').append(avEl(pav(w),lv(w),px,w+1));
 $('vname').textContent=label(w);$('vrank').textContent=`${RANKS[ri].n} · Lv ${lv(w)}`;
 $('vstars').innerHTML=Array.from({length:ri+1},(_,k)=>`<span style="animation-delay:${.7+k*.15}s">★</span>`).join('');
@@ -380,9 +380,9 @@ const loadImg=f=>{const im=new Image();im.onload=()=>{try{draw()}catch(e){}};im.
 const CIMG=CHARS.map(c=>loadImg(c.f)),FIMG=RANKS.map(r=>loadImg(r.f));
 /* bidak papan: potret karakter + bingkai rank, nomor pemain di lambang bingkai */
 function body(c2,col,i,a,p){const ri=rankIdx(+p||1),r=RANKS[ri],F=58,ox=-r.x*F,oy=-r.y*F;
- c2.fillStyle=col;c2.beginPath();c2.arc(0,0,F*.255,0,7);c2.fill();
- const im=CIMG[a];if(im&&im.complete&&im.naturalWidth){c2.save();c2.beginPath();c2.arc(0,0,F*.215,0,7);c2.clip();c2.drawImage(im,-F*.215,-F*.215,F*.43,F*.43);c2.restore()}
- c2.beginPath();c2.arc(0,0,F*.215,0,7);c2.lineWidth=3.5;c2.strokeStyle=col;c2.stroke();
+ c2.fillStyle=col;c2.beginPath();c2.arc(0,0,F*.28,0,7);c2.fill();
+ const im=CIMG[a];if(im&&im.complete&&im.naturalWidth){c2.save();c2.beginPath();c2.arc(0,0,F*.28,0,7);c2.clip();c2.drawImage(im,-F*.28,-F*.28,F*.56,F*.56);c2.restore()}
+ c2.beginPath();c2.arc(0,0,F*.245,0,7);c2.lineWidth=3;c2.strokeStyle=col;c2.stroke();
  const fr=FIMG[ri];if(fr&&fr.complete&&fr.naturalWidth)c2.drawImage(fr,ox,oy,F,F);
  c2.font='bold 12px system-ui';c2.textAlign='center';c2.textBaseline='middle';c2.lineJoin='round';c2.lineWidth=3;c2.strokeStyle='#000b';c2.fillStyle='#fff';const nx=ox+r.nx*F,ny=oy+r.ny*F;c2.strokeText(i+1,nx,ny);c2.fillText(i+1,nx,ny)}
 function renderStatus(){if(!st)return;const el=$('status');
