@@ -72,6 +72,7 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
 .av{position:relative;display:inline-block;vertical-align:middle;flex:none}
 .av .avp{position:absolute;border-radius:50%;object-fit:cover}.av .avn{position:absolute;transform:translate(-50%,-50%);color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 2px #000;line-height:1;pointer-events:none}.av .avf{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #pshow{text-align:center;font-weight:700;font-size:18px;margin:0}#phero{display:flex;justify-content:center}#prank{text-align:center;margin:0;font-weight:700}#xpbar{height:12px;border-radius:8px;background:var(--board);box-shadow:inset 0 1px 3px #0003;overflow:hidden}#xpfill{height:100%;width:0;background:linear-gradient(90deg,#f5a623,#f76b1c);transition:width .5s}#xptxt{text-align:center;margin:0;font-size:13px;opacity:.8}
+#acctBox input{padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--board);color:var(--fg);font:inherit;margin-bottom:6px;width:100%;box-sizing:border-box}#acctBox h3{margin:6px 0}#acctHint,#acctWho,#acctMsg{margin:4px 0;font-size:14px}
 #avgrid{grid-template-columns:repeat(3,1fr)!important}#avgrid button img{width:64px;height:64px;border-radius:50%;object-fit:cover;display:block;margin:auto}
 #pts{display:flex;align-items:center;gap:6px;justify-content:center}
 #pshow{font-weight:700;font-size:18px}
@@ -103,6 +104,7 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
+<script src="aset/supabase.js"></script>
 </head><body>
 <main>
 <h1>🧱 Balapan Tembok<small>Lari ke FINISH, halangi lawanmu!</small></h1>
@@ -128,6 +130,10 @@ canvas{filter:drop-shadow(0 6px 10px var(--shadow))}
  <input id="pname" maxlength="12" placeholder="Pemain" autocomplete="off">
  <p>Pilih karakter. Karakter tampil di bidakmu dan dilihat pemain lain. Bingkai berubah mengikuti level (XP).</p>
  <div id="avgrid" role="radiogroup" aria-label="Avatar"></div>
+ <div id="acctBox" hidden><h3>☁ Akun</h3><p id="acctHint"></p>
+ <div id="acctIn"><input id="acctEmail" type="email" inputmode="email" autocomplete="email" placeholder="Email"><input id="acctPw" type="password" autocomplete="current-password" placeholder="Kata sandi (min. 6)">
+ <div class="row"><button id="bLogin">Masuk</button><button id="bSignup">Daftar</button></div></div>
+ <div id="acctOut" hidden><p id="acctWho"></p><button id="bLogout">Keluar akun</button></div><p id="acctMsg" role="status"></p></div>
  <h3>📊 Statistik</h3>
  <div id="stats"></div>
  <div class="row"><button id="bResetStats">Reset statistik</button><button id="bProfBack">Selesai</button></div>
@@ -173,9 +179,10 @@ const CFG={walls:{2:12,3:10,4:9,5:8,6:7},size:{2:[9,13],3:[9,9],4:[11,11],5:[13,
 const NAMES=['Oranye','Hijau','Biru','Pink','Ungu','Kuning'];
 const S=60,P=12,TOP=30,cv=$('cv'),g=cv.getContext('2d');
 let CW=9,CH=13,st=null,info=[],seats=[],role='host',phase='menu',net=null,hot=false,mySeat=0,target=2,selN=2,mode='move',ghost=null;
+let acct=null;const K=n=>(acct?'bt_c_':'bt_')+n;
 let HS={dl:0,botAt:0,queue:false,qEnd:0,code:'',lastLeft:-1},clientDl=0,scored=0,lastKey='',leaveArm=0,qCancel=false,gen=0,pts=1000,joining=false,wl=null,lastRc=0;
 try{pts=+localStorage.getItem('bt_pts')||1000}catch(e){}
-const savePts=()=>{try{localStorage.setItem('bt_pts',pts)}catch(e){}};
+const savePts=()=>{try{localStorage.setItem(K('pts'),pts)}catch(e){}};
 /* ---------- profil & statistik ---------- */
 const AVATARS=['👦','👧','👩','👷'];
 /* karakter gratis. Karakter lain ditambah di sini (f = berkas gambar bulat) */
@@ -192,10 +199,37 @@ const cleanName=v=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>&"'`]/g,'
 const okAv=a=>Number.isInteger(a)&&a>=0&&a<AVATARS.length;
 const cleanProf=o=>({n:cleanName(o&&o.n),a:o&&okAv(o.a)?o.a:0,lv:o&&Number.isInteger(o.lv)&&o.lv>=1&&o.lv<=999?o.lv:1});
 let prof={n:'',a:0};try{prof=cleanProf(JSON.parse(localStorage.getItem('bt_prof')))}catch(e){}
-const saveProf=()=>{try{localStorage.setItem('bt_prof',JSON.stringify(prof))}catch(e){}};
+const saveProf=()=>{try{localStorage.setItem(K('prof'),JSON.stringify(prof))}catch(e){}};
 let stats={g:0,w:0,l:0,s:0,b:0,og:0,ow:0,x:0};try{Object.assign(stats,JSON.parse(localStorage.getItem('bt_stats'))||{})}catch(e){}
 for(const k in stats)if(!Number.isFinite(stats[k])||stats[k]<0)stats[k]=0;
-const saveStats=()=>{try{localStorage.setItem('bt_stats',JSON.stringify(stats))}catch(e){}};
+const saveStats=()=>{try{localStorage.setItem(K('stats'),JSON.stringify(stats))}catch(e){}};
+function loadLocal(){pts=1000;prof={n:'',a:0,lv:1};stats={g:0,w:0,l:0,s:0,b:0,og:0,ow:0,x:0};
+ try{pts=+localStorage.getItem(K('pts'))||1000}catch(e){}
+ try{prof=cleanProf(JSON.parse(localStorage.getItem(K('prof'))))}catch(e){}
+ try{Object.assign(stats,JSON.parse(localStorage.getItem(K('stats')))||{})}catch(e){}
+ for(const k in stats)if(!Number.isFinite(stats[k])||stats[k]<0)stats[k]=0}
+/* ---------- akun & simpan di server (Supabase) ---------- */
+const SB_URL='https://rzwaksghxoldzzcunrjd.supabase.co',SB_KEY='sb_publishable__FOuoxXzk6vhC34pOnyrgw_FqJ13Au2';
+let sb=null;try{if(window.supabase&&window.supabase.createClient)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}})}catch(e){}
+const newGid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+async function cloudLoad(){if(!sb||!acct)return;try{const{data,error}=await sb.from('profiles').select('*').eq('id',acct.id).maybeSingle();if(error||!data||!acct)return;
+ pts=data.pts;prof={n:cleanName(data.name),a:okAv(data.avatar)?data.avatar:0,lv:1};
+ stats={g:data.games,w:data.wins,l:data.losses,s:data.streak,b:data.best_streak,og:data.online_games,ow:data.online_wins,x:data.xp};
+ savePts();saveProf();saveStats();refreshMenu();if(!$('profile').hidden){$('pname').value=prof.n;renderProfile()}}catch(e){}}
+function cloudSoon(){[3000,12000].forEach(t=>setTimeout(cloudLoad,t))}
+async function cloudRpc(fn,args){if(!sb||!acct)return;try{await sb.rpc(fn,args)}catch(e){}}
+function cloudReport(){if(!acct||!st||!st.gid||hot||st.win<0||st.win===null)return;const humans=info.filter(i=>!i.bot).length||1;
+ cloudRpc('report_result',{p_game:st.gid,p_seat:me(),p_winner:st.win,p_humans:humans,p_forfeit:st.why==='forfeit'}).then(cloudSoon)}
+function cloudQuit(){if(acct&&st&&st.gid&&!hot&&ranked())cloudRpc('report_quit',{p_game:st.gid}).then(cloudSoon)}
+let profT=0;function cloudProf(){if(!acct)return;clearTimeout(profT);profT=setTimeout(()=>cloudRpc('set_profile',{p_name:prof.n,p_avatar:prof.a}),700)}
+function acctUI(){const on=!!acct,has=!!sb;$('acctBox').hidden=!has;$('acctIn').hidden=on;$('acctOut').hidden=!on;$('bResetStats').hidden=on;
+ $('acctWho').textContent=on?`Tersimpan di akun ${acct.email||''}`:'';$('acctHint').textContent=on?'':'Belum masuk. Progres hanya tersimpan di perangkat ini. Masuk supaya XP dan level aman dan ikut ke perangkat lain.'}
+async function acctSet(user){const was=acct&&acct.id;acct=user?{id:user.id,email:user.email}:null;if((was||null)!==(acct&&acct.id||null)){loadLocal();refreshMenu();if(acct)await cloudLoad()}acctUI();if(!$('profile').hidden){$('pname').value=prof.n;renderProfile()}}
+async function acctAuth(kind){const m=$('acctMsg'),email=$('acctEmail').value.trim(),pw=$('acctPw').value;if(!sb)return;if(!email||pw.length<6){m.textContent='Isi email dan kata sandi (minimal 6 karakter).';return}
+ m.textContent='Memproses…';try{const r=kind==='up'?await sb.auth.signUp({email,password:pw}):await sb.auth.signInWithPassword({email,password:pw});
+ if(r.error){m.textContent=/invalid login/i.test(r.error.message)?'Email atau kata sandi salah.':/registered|exists/i.test(r.error.message)?'Email sudah terdaftar. Ketuk Masuk.':r.error.message;return}
+ if(!r.data.session){m.textContent='Cek email untuk konfirmasi, lalu ketuk Masuk.';return}m.textContent='';$('acctPw').value='';await acctSet(r.data.session.user)}catch(e){m.textContent='Tidak bisa tersambung ke server.'}}
+async function acctOut(){try{if(sb)await sb.auth.signOut()}catch(e){}await acctSet(null)}
 const needXp=l=>100+20*l;
 function lvInfo(xp){let lv=1,r=Math.max(0,Math.floor(xp));while(r>=needXp(lv)&&lv<999){r-=needXp(lv);lv++}return{lv,cur:r,need:needXp(lv)}}
 const myLv=()=>lvInfo(stats.x).lv;
@@ -295,7 +329,7 @@ const botSeat=avg=>{const p=Math.round(clamp(avg+Math.random()*160-80,300,3000))
 function avgPts(){const h=seats.filter(s=>s.kind!=='bot');return h.length?h.reduce((a,s)=>a+s.pts,0)/h.length:pts}
 function newGame(first){const n=seats.length,[w,h]=CFG.size[n],avg=avgPts();
 seats.forEach((s,i)=>{if(s.kind==='remote'&&(!s.connected||s.gone))seats[i]=botSeat(avg)});
-st={n,W:w,H:h,pos:[],alive:[],w:[],left:[],turn:first,first,win:null,gen:++gen,seq:0,ev:'start',evSeat:first,far:0,auto:false,why:'',rm:[]};
+st={n,W:w,H:h,pos:[],alive:[],w:[],left:[],turn:first,first,win:null,gen:++gen,gid:newGid(),seq:0,ev:'start',evSeat:first,far:0,auto:false,why:'',rm:[]};
 for(let i=0;i<n;i++){st.pos.push({c:Math.floor((i+.5)*w/n),r:h-1});st.alive.push(true);st.left.push(CFG.walls[n])}
 pushState(true)}
 function startGame(){const avg=avgPts();while(seats.length<target)seats.push(botSeat(avg));
@@ -412,7 +446,7 @@ if(fresh){effects();let n='';
  else if(st.ev==='start')n=`Game dimulai. Pemain pertama: ${label(st.first)}.`;
  say(n)}
 let gainNote='';
-if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(!hot&&st.win>=0&&st.alive[me()]!==false){const r=recordResult(st.win===me(),ranked());gainNote=r.up?`LEVEL UP! Lv ${myLv()}`:`+${r.gain} XP`}if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`);gainNote+=` · Poin ${o} → ${pts}`}}
+if(fresh&&st.win!==null&&scored!==st.gen){scored=st.gen;if(!hot&&st.win>=0&&st.alive[me()]!==false){const r=recordResult(st.win===me(),ranked());cloudReport();gainNote=r.up?`LEVEL UP! Lv ${myLv()}`:`+${r.gain} XP`}if(ranked()&&st.win>=0&&st.alive[me()]!==false){const o=pts;pts=Math.max(100,pts+(st.win===me()?25:-15));savePts();say(`Poin ${o} → ${pts}`);gainNote+=` · Poin ${o} → ${pts}`}}
 if(fresh&&st.win!==null&&st.win>=0){const gn=st.gen,note=gainNote;updateUI();clearTimeout(vicT);vicT=setTimeout(()=>{if(phase==='play'&&st&&st.gen===gn&&st.win!==null)showVictory(note)},700)}
 updateUI()}
 function act(a){if(role==='host')apply(st.turn,a,false);else try{net.c.send({t:'act',a})}catch(e){}}
@@ -525,7 +559,7 @@ async function clientLost(c){if(!net||net.c!==c||net.over||role!=='client'||phas
 while(role==='client'&&phase!=='menu'&&net&&net.c===c&&Date.now()-t0<DCWAIT){const x=await tryJoinAny(hostId,true);
  if(role!=='client'||phase==='menu'||!net||net.c!==c){if(x.p)try{x.p.destroy()}catch(e){}return}
  if(x.r==='ok'){attach(x,hostId);say('Tersambung kembali.');return}if(x.r==='full')break;await sleep(2500)}
-if(role==='client'&&phase!=='menu'&&net&&net.c===c){net.over=true;say('Tidak bisa tersambung kembali. Kamu dianggap menyerah.');clearSess();if(st&&st.win===null){recordResult(false,ranked(),true);if(ranked()){pts=Math.max(100,pts-15);savePts()}}updateUI()}}
+if(role==='client'&&phase!=='menu'&&net&&net.c===c){net.over=true;say('Tidak bisa tersambung kembali. Kamu dianggap menyerah.');clearSess();if(st&&st.win===null){cloudQuit();recordResult(false,ranked(),true);if(ranked()){pts=Math.max(100,pts-15);savePts()}}updateUI()}}
 function forceReconnect(){const c=net&&net.c;if(!c)return;try{c.close()}catch(e){}clientLost(c)}
 const randCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:6},()=>A[rnd(32)]).join('')};
 async function createRoom(count){target=count;role='host';hot=false;qCancel=false;say('Menyiapkan room…');const code=randCode(),r=await mkPeer('bt-ldr-r-'+code.toLowerCase());
@@ -566,7 +600,7 @@ if(old){if(role==='client')try{old.c&&old.c.send({t:'bye'})}catch(e){}
  setTimeout(()=>{try{old.p&&old.p.destroy()}catch(e){}try{old.m&&old.m.destroy()}catch(e){}},300)}
 net=null;seats=[];st=null;info=[];phase='menu';role='host';hot=false;HS.queue=false;lastKey='';show('menu');refreshMenu()}
 $('bLeave').onclick=()=>{const live=phase==='play'&&st&&st.win===null&&!hot&&!(net&&net.over);
-if(live){if(Date.now()>leaveArm){leaveArm=Date.now()+4000;updateUI();setTimeout(updateUI,4100);return}recordResult(false,ranked(),true);if(ranked()){pts=Math.max(100,pts-15);savePts()}}
+if(live){if(Date.now()>leaveArm){leaveArm=Date.now()+4000;updateUI();setTimeout(updateUI,4100);return}cloudQuit();recordResult(false,ranked(),true);if(ranked()){pts=Math.max(100,pts-15);savePts()}}
 leaveArm=0;leaveNow()};
 $('bCancel').onclick=leaveNow;
 $('bCopy').onclick=()=>{const code=$('lobtitle').textContent;const fb=()=>say('Salin kode secara manual: '+code);try{navigator.clipboard.writeText(code).then(()=>{$('bCopy').textContent='Tersalin';setTimeout(()=>$('bCopy').textContent='Salin kode',1500)},fb)}catch(e){fb()}};$('bStart').onclick=()=>{if(role==='host'&&phase==='lobby')startGame()};
@@ -605,13 +639,16 @@ for(const[v,t]of[[pts,'Poin (★ untuk cari lawan)'],[stats.x,'Total XP'],[stats
  const d=document.createElement('div');d.className='stat';const b=document.createElement('b');b.textContent=v;const sp=document.createElement('span');sp.textContent=t;d.append(b,sp);st2.append(d)}}
 function showName(){$('pshow').textContent=CHARS[prof.a].n+' · '+(prof.n||'Pemain')}
 CHARS.forEach((c,k)=>{const b=document.createElement('button');const im=document.createElement('img');im.src=c.f;im.alt=c.n;b.append(im);b.setAttribute('role','radio');b.setAttribute('aria-label','Karakter '+c.n);b.title=c.n;
- b.onclick=()=>{prof.a=k;saveProf();renderProfile();refreshMenu()};$('avgrid').append(b)});
-$('pname').oninput=e=>{const v=cleanName(e.target.value);prof.n=v;saveProf();showName();refreshMenu()};
+ b.onclick=()=>{prof.a=k;saveProf();cloudProf();renderProfile();refreshMenu()};$('avgrid').append(b)});
+$('pname').oninput=e=>{const v=cleanName(e.target.value);prof.n=v;saveProf();cloudProf();showName();refreshMenu()};
 $('pname').onchange=e=>{e.target.value=prof.n};
 let resetArm=0;
 $('bResetStats').onclick=()=>{if(Date.now()>resetArm){resetArm=Date.now()+4000;$('bResetStats').textContent='Ketuk lagi untuk reset';setTimeout(()=>{$('bResetStats').textContent='Reset statistik';resetArm=0},4000);return}
  stats={g:0,w:0,l:0,s:0,b:0,og:0,ow:0,x:0};saveStats();pts=1000;savePts();resetArm=0;$('bResetStats').textContent='Reset statistik';renderProfile();refreshMenu()};
 $('pts').onclick=()=>{if(phase!=='menu')return;$('pname').value=prof.n;renderProfile();show('profile')};
+$('bLogin').onclick=()=>acctAuth('in');$('bSignup').onclick=()=>acctAuth('up');$('bLogout').onclick=acctOut;
 $('bProfBack').onclick=()=>{show('menu');refreshMenu()};
+acctUI();
+if(sb){sb.auth.getSession().then(r=>{if(r&&r.data&&r.data.session)acctSet(r.data.session.user)}).catch(()=>{});sb.auth.onAuthStateChange((ev,ses)=>{if(ev==='SIGNED_OUT')acctSet(null)})}
 refreshMenu();
 </script></body></html>
